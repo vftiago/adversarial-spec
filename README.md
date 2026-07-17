@@ -473,29 +473,6 @@ Output includes title, type, priority, description, and acceptance criteria.
 
 Use `--json` for structured output suitable for importing into issue trackers.
 
-## Telegram Integration (Optional)
-
-Get notified on your phone and inject feedback during the debate.
-
-**Setup:**
-
-1. Message @BotFather on Telegram, send `/newbot`, follow prompts
-2. Copy the bot token
-3. Run: `python3 "$(find ~/.claude -name telegram_bot.py -path '*adversarial-spec*' 2>/dev/null | head -1)" setup`
-4. Message your bot, run setup again to get your chat ID
-5. Set environment variables:
-
-```bash
-export TELEGRAM_BOT_TOKEN="..."
-export TELEGRAM_CHAT_ID="..."
-```
-
-**Features:**
-
-- Async notifications when rounds complete (includes cost)
-- 60-second window to reply with feedback (incorporated into next round)
-- Final document sent to Telegram when debate concludes
-
 ## Output
 
 Final document is:
@@ -508,7 +485,6 @@ Output locations:
 
 - Printed to terminal
 - Written to `spec-output.md` (PRD) or `tech-spec-output.md` (tech spec)
-- Sent to Telegram (if enabled)
 
 Debate summary includes rounds completed, cycles run, models involved, Claude's contributions, cost, and key refinements made.
 
@@ -552,7 +528,6 @@ debate.py bedrock list-models                 # List built-in model mappings
 - `--session, -s` - Session ID for persistence and checkpointing
 - `--resume` - Resume a previous session
 - `--press, -p` - Anti-laziness check
-- `--telegram, -t` - Enable Telegram
 - `--json, -j` - JSON output
 
 ## File Structure
@@ -567,8 +542,7 @@ adversarial-spec/
     └── adversarial-spec/
         ├── SKILL.md          # Skill definition and process
         └── scripts/
-            ├── debate.py     # Multi-model debate orchestration
-            └── telegram_bot.py   # Telegram notifications
+            └── debate.py     # Multi-model debate orchestration
 ```
 
 ## License

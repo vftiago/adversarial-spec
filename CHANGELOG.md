@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Removed
+
+- Telegram integration: `telegram_bot.py`, the `send-final` action, and the `--telegram`, `--poll-timeout`, and `--rounds` flags, along with related tests and documentation
+
 ### Fixed
 
 - Added `--skip-git-repo-check` flag to Codex CLI calls for non-git directory support

@@ -485,12 +485,6 @@ When ALL opponent models AND you have said `[AGREE]`:
    Key refinements made:
    - [bullet points of major changes from initial to final]
    ```
-4. If Telegram enabled:
-   ```bash
-   python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" send-final --models MODEL_LIST --doc-type TYPE --rounds N <<'SPEC_EOF'
-   <final document here>
-   SPEC_EOF
-   ```
 
 ### Step 6: User Review Period
 
@@ -581,39 +575,6 @@ This creates a complete PRD + Tech Spec pair from a single session.
 - For Tech Spec: An engineering team starting a sprint
 
 **Skepticism of early agreement**: If opponent models agree too quickly (rounds 1-2), they may not have read the full document carefully. Always press for confirmation.
-
-## Telegram Integration (Optional)
-
-Enable real-time notifications and human-in-the-loop feedback. Only active with `--telegram` flag.
-
-### Setup
-
-1. Message @BotFather on Telegram, send `/newbot`, follow prompts
-2. Copy the bot token
-3. Run setup:
-   ```bash
-   python3 "$(find ~/.claude -name telegram_bot.py -path '*adversarial-spec*' 2>/dev/null | head -1)" setup
-   ```
-4. Message your bot, then run setup again to get chat ID
-5. Set environment variables:
-   ```bash
-   export TELEGRAM_BOT_TOKEN="your-token"
-   export TELEGRAM_CHAT_ID="your-chat-id"
-   ```
-
-### Usage
-
-```bash
-python3 debate.py critique --model gpt-4o --doc-type tech --telegram <<'SPEC_EOF'
-<document here>
-SPEC_EOF
-```
-
-After each round:
-- Bot sends summary to Telegram
-- 60 seconds to reply with feedback (configurable via `--poll-timeout`)
-- Reply incorporated into next round
-- No reply = auto-continue
 
 ## Advanced Features
 
@@ -781,7 +742,7 @@ By model:
   gemini/gemini-2.0-flash: $0.0324 (4,309 in / 1,121 out)
 ```
 
-Cost is also included in JSON output and Telegram notifications.
+Cost is also included in JSON output.
 
 ### Saved Profiles
 
@@ -860,9 +821,6 @@ python3 debate.py sessions       # List saved sessions
 
 # Profile management
 python3 debate.py save-profile NAME --models ... [--focus ...] [--persona ...]
-
-# Telegram
-python3 debate.py send-final --models MODEL_LIST --doc-type TYPE --rounds N < spec.md
 ```
 
 **Critique options:**
@@ -877,7 +835,5 @@ python3 debate.py send-final --models MODEL_LIST --doc-type TYPE --rounds N < sp
 - `--session, -s` - Session ID for persistence and checkpointing
 - `--resume` - Resume a previous session by ID
 - `--press, -p` - Anti-laziness check for early agreement
-- `--telegram, -t` - Enable Telegram notifications
-- `--poll-timeout` - Telegram reply timeout in seconds (default: 60)
 - `--json, -j` - Output as JSON
 - `--codex-search` - Enable web search for Codex CLI models (allows researching current info)

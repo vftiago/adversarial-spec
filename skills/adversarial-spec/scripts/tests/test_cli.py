@@ -451,7 +451,7 @@ class TestOutputResults:
         ]
 
         with patch("sys.stdout", new_callable=StringIO) as mock_stdout:
-            debate.output_results(args, results, ["gpt-4o"], True, None, None)
+            debate.output_results(args, results, ["gpt-4o"], True, None)
             output = json.loads(mock_stdout.getvalue())
             assert output["all_agreed"] is True
             assert output["models"] == ["gpt-4o"]
@@ -474,7 +474,7 @@ class TestOutputResults:
         ]
 
         with patch("sys.stdout", new_callable=StringIO) as mock_stdout:
-            debate.output_results(args, results, ["gpt-4o"], False, None, None)
+            debate.output_results(args, results, ["gpt-4o"], False, None)
             output = mock_stdout.getvalue()
             assert "Round 1 Results" in output
             assert "gpt-4o" in output
@@ -653,110 +653,3 @@ class TestSetupBedrock:
                 assert new_models == ["gpt-4o"]
                 assert bedrock_mode is False
                 assert region is None
-
-
-class TestSendTelegramNotification:
-    """Tests for send_telegram_notification function.
-
-    Mutation targets:
-    - telegram config check
-    - message formatting
-    - poll logic
-    """
-
-    @patch("telegram_bot.poll_for_reply")
-    @patch("telegram_bot.send_long_message")
-    @patch("telegram_bot.get_last_update_id")
-    @patch("telegram_bot.get_config")
-    def test_sends_notification_and_returns_feedback(
-        self, mock_config, mock_last_id, mock_send, mock_poll
-    ):
-        import debate
-        from models import ModelResponse
-
-        mock_config.return_value = ("token", "123")
-        mock_last_id.return_value = 0
-        mock_send.return_value = True
-        mock_poll.return_value = "User feedback"
-
-        results = [
-            ModelResponse(
-                model="gpt-4o",
-                response="Critique here",
-                agreed=False,
-                spec="# Spec",
-            )
-        ]
-
-        feedback = debate.send_telegram_notification(["gpt-4o"], 1, results, 60)
-        assert feedback == "User feedback"
-
-    @patch("telegram_bot.get_config")
-    def test_returns_none_when_not_configured(self, mock_config):
-        import debate
-        from models import ModelResponse
-
-        mock_config.return_value = ("", "")
-
-        results = [
-            ModelResponse(model="gpt-4o", response="test", agreed=True, spec="spec")
-        ]
-
-        with patch("sys.stderr", new_callable=StringIO):
-            feedback = debate.send_telegram_notification(["gpt-4o"], 1, results, 60)
-        assert feedback is None
-
-    @patch("telegram_bot.poll_for_reply")
-    @patch("telegram_bot.send_long_message")
-    @patch("telegram_bot.get_last_update_id")
-    @patch("telegram_bot.get_config")
-    def test_handles_all_agree(self, mock_config, mock_last_id, mock_send, mock_poll):
-        import debate
-        from models import ModelResponse
-
-        mock_config.return_value = ("token", "123")
-        mock_last_id.return_value = 0
-        mock_send.return_value = True
-        mock_poll.return_value = None
-
-        results = [
-            ModelResponse(model="gpt-4o", response="[AGREE]", agreed=True, spec="spec"),
-            ModelResponse(model="gemini", response="[AGREE]", agreed=True, spec="spec"),
-        ]
-
-        feedback = debate.send_telegram_notification(
-            ["gpt-4o", "gemini"], 1, results, 60
-        )
-        assert feedback is None
-        # Check message was sent with ALL AGREE status
-        call_args = mock_send.call_args
-        assert "ALL AGREE" in call_args[0][2]
-
-    @patch("telegram_bot.poll_for_reply")
-    @patch("telegram_bot.send_long_message")
-    @patch("telegram_bot.get_last_update_id")
-    @patch("telegram_bot.get_config")
-    def test_handles_error_response(
-        self, mock_config, mock_last_id, mock_send, mock_poll
-    ):
-        import debate
-        from models import ModelResponse
-
-        mock_config.return_value = ("token", "123")
-        mock_last_id.return_value = 0
-        mock_send.return_value = True
-        mock_poll.return_value = None
-
-        results = [
-            ModelResponse(
-                model="gpt-4o",
-                response="",
-                agreed=False,
-                spec="",
-                error="API timeout",
-            )
-        ]
-
-        debate.send_telegram_notification(["gpt-4o"], 1, results, 60)
-        call_args = mock_send.call_args
-        assert "ERROR" in call_args[0][2]

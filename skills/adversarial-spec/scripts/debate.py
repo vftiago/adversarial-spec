@@ -71,7 +71,6 @@ from models import (  # noqa: E402
     cost_tracker,
     extract_tasks,
     generate_diff,
-    get_critique_summary,
     is_o_series_model,
     load_context_files,
 )
@@ -93,131 +92,6 @@ from providers import (  # noqa: E402
 from session import SESSIONS_DIR, SessionState, save_checkpoint  # noqa: E402
 
 
-def send_telegram_notification(
-    models: list[str], round_num: int, results: list[ModelResponse], poll_timeout: int
-) -> Optional[str]:
-    """Send Telegram notification with all model responses and poll for feedback.
-
-    Args:
-        models: List of model identifiers used.
-        round_num: Current round number.
-        results: List of model responses.
-        poll_timeout: Seconds to wait for user reply.
-
-    Returns:
-        User feedback text if received, None otherwise.
-    """
-    try:
-        script_dir = Path(__file__).parent
-        sys.path.insert(0, str(script_dir))
-        import telegram_bot
-
-        token, chat_id = telegram_bot.get_config()
-        if not token or not chat_id:
-            print(
-                "Warning: Telegram not configured. Skipping notification.",
-                file=sys.stderr,
-            )
-            return None
-
-        summaries = []
-        all_agreed = True
-        for r in results:
-            if r.error:
-                summaries.append(f"`{r.model}`: ERROR - {r.error[:100]}")
-                all_agreed = False
-            elif r.agreed:
-                summaries.append(f"`{r.model}`: AGREE")
-            else:
-                all_agreed = False
-                summary = get_critique_summary(r.response, 200)
-                summaries.append(f"`{r.model}`: {summary}")
-
-        status = "ALL AGREE" if all_agreed else "Critiques received"
-        notification = f"""*Round {round_num} complete*
-
-Status: {status}
-Models: {len(results)}
-Cost: ${cost_tracker.total_cost:.4f}
-
-"""
-        notification += "\n\n".join(summaries)
-
-        last_update = telegram_bot.get_last_update_id(token)
-
-        full_notification = (
-            notification
-            + f"\n\n_Reply within {poll_timeout}s to add feedback, or wait to continue._"
-        )
-        if not telegram_bot.send_long_message(token, chat_id, full_notification):
-            print("Warning: Failed to send Telegram notification.", file=sys.stderr)
-            return None
-
-        feedback = telegram_bot.poll_for_reply(
-            token, chat_id, poll_timeout, last_update
-        )
-        return feedback
-
-    except ImportError:
-        print(
-            "Warning: telegram_bot.py not found. Skipping notification.",
-            file=sys.stderr,
-        )
-        return None
-    except Exception as e:
-        print(f"Warning: Telegram error: {e}", file=sys.stderr)
-        return None
-
-
-def send_final_spec_to_telegram(
-    spec: str, rounds: int, models: list[str], doc_type: str
-) -> bool:
-    """Send the final converged spec to Telegram.
-
-    Args:
-        spec: The final spec content.
-        rounds: Number of rounds completed.
-        models: List of model identifiers used.
-        doc_type: Document type (prd or tech).
-
-    Returns:
-        True on success, False on failure.
-    """
-    try:
-        script_dir = Path(__file__).parent
-        sys.path.insert(0, str(script_dir))
-        import telegram_bot
-
-        token, chat_id = telegram_bot.get_config()
-        if not token or not chat_id:
-            print(
-                "Warning: Telegram not configured. Skipping final spec notification.",
-                file=sys.stderr,
-            )
-            return False
-
-        doc_type_name = get_doc_type_name(doc_type)
-        models_str = ", ".join(f"`{m}`" for m in models)
-        header = f"""*Debate complete!*
-
-Document: {doc_type_name}
-Rounds: {rounds}
-Models: Claude vs {models_str}
-Total cost: ${cost_tracker.total_cost:.4f}
-
-Final document:
----"""
-
-        if not telegram_bot.send_message(token, chat_id, header):
-            return False
-
-        return telegram_bot.send_long_message(token, chat_id, spec)
-
-    except Exception as e:
-        print(f"Warning: Failed to send final spec to Telegram: {e}", file=sys.stderr)
-        return False
-
-
 def add_core_arguments(parser: argparse.ArgumentParser) -> None:
     """Add core critique arguments to parser."""
     parser.add_argument(
@@ -236,12 +110,6 @@ def add_core_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--round", "-r", type=int, default=1, help="Current round number"
     )
-    parser.add_argument(
-        "--rounds",
-        type=int,
-        default=1,
-        help="Total rounds completed (used with send-final)",
-    )
 
 
 def add_output_arguments(parser: argparse.ArgumentParser) -> None:
@@ -249,22 +117,6 @@ def add_output_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
     parser.add_argument(
         "--show-cost", action="store_true", help="Show cost summary after critique"
-    )
-
-
-def add_telegram_arguments(parser: argparse.ArgumentParser) -> None:
-    """Add Telegram notification arguments to parser."""
-    parser.add_argument(
-        "--telegram",
-        "-t",
-        action="store_true",
-        help="Send Telegram notifications and poll for feedback",
-    )
-    parser.add_argument(
-        "--poll-timeout",
-        type=int,
-        default=60,
-        help="Seconds to wait for Telegram reply (default: 60)",
     )
 
 
@@ -399,7 +251,6 @@ Document types:
         choices=[
             "critique",
             "providers",
-            "send-final",
             "diff",
             "export-tasks",
             "focus-areas",
@@ -420,7 +271,6 @@ Document types:
     # Add argument groups
     add_core_arguments(parser)
     add_output_arguments(parser)
-    add_telegram_arguments(parser)
     add_critique_modifiers(parser)
     add_session_arguments(parser)
     add_profile_arguments(parser)
@@ -667,24 +517,6 @@ def setup_bedrock(
     return valid_models, bedrock_mode, bedrock_region
 
 
-def handle_send_final(args: argparse.Namespace, models: list[str]) -> None:
-    """Handle send-final action.
-
-    Args:
-        args: Parsed command-line arguments.
-        models: List of model identifiers.
-    """
-    spec = sys.stdin.read().strip()
-    if not spec:
-        print("Error: No spec provided via stdin", file=sys.stderr)
-        sys.exit(1)
-    if send_final_spec_to_telegram(spec, args.rounds, models, args.doc_type):
-        print("Final document sent to Telegram.")
-    else:
-        print("Failed to send final document to Telegram.", file=sys.stderr)
-        sys.exit(1)
-
-
 def handle_export_tasks(args: argparse.Namespace, models: list[str]) -> None:
     """Handle export-tasks action.
 
@@ -877,15 +709,7 @@ def run_critique(
         )
         session_state.save()
 
-    user_feedback = None
-    if args.telegram:
-        user_feedback = send_telegram_notification(
-            models, args.round, results, args.poll_timeout
-        )
-        if user_feedback:
-            print(f"Received feedback: {user_feedback}", file=sys.stderr)
-
-    output_results(args, results, models, all_agreed, user_feedback, session_state)
+    output_results(args, results, models, all_agreed, session_state)
 
 
 def output_results(
@@ -893,7 +717,6 @@ def output_results(
     results: list[ModelResponse],
     models: list[str],
     all_agreed: bool,
-    user_feedback: Optional[str],
     session_state: Optional[SessionState],
 ) -> None:
     """Output critique results in JSON or text format.
@@ -903,7 +726,6 @@ def output_results(
         results: List of model responses.
         models: List of model identifiers.
         all_agreed: Whether all models agreed.
-        user_feedback: Optional user feedback from Telegram.
         session_state: Optional session state.
     """
     if args.json:
@@ -936,8 +758,6 @@ def output_results(
                 "by_model": cost_tracker.by_model,
             },
         }
-        if user_feedback:
-            output["user_feedback"] = user_feedback
         print(json.dumps(output, indent=2))
     else:
         doc_type_name = get_doc_type_name(args.doc_type)
@@ -963,11 +783,6 @@ def output_results(
                 print(f"Agreed: {', '.join(agreed_models)}")
             if disagreed_models:
                 print(f"Critiqued: {', '.join(disagreed_models)}")
-
-        if user_feedback:
-            print()
-            print("=== User Feedback ===")
-            print(user_feedback)
 
         if args.show_cost:
             print(cost_tracker.summary())
@@ -1040,10 +855,6 @@ def main() -> None:
 
     # Validate models have required credentials
     validate_models_before_run(models, bedrock_mode)
-
-    if args.action == "send-final":
-        handle_send_final(args, models)
-        return
 
     if args.action == "export-tasks":
         handle_export_tasks(args, models)
