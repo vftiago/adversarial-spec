@@ -11,8 +11,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from providers import (
     BEDROCK_MODEL_MAP,
-    DEFAULT_COST,
-    MODEL_COSTS,
     is_bedrock_enabled,
     load_global_config,
     load_profile,
@@ -21,31 +19,6 @@ from providers import (
     save_profile,
     validate_bedrock_models,
 )
-
-
-class TestModelCosts:
-    def test_model_costs_has_expected_models(self):
-        expected = [
-            "gpt-4o",
-            "gemini/gemini-2.0-flash",
-            "xai/grok-3",
-            "mistral/mistral-large",
-            "deepseek/deepseek-chat",
-            "zhipu/glm-4",
-        ]
-        for model in expected:
-            assert model in MODEL_COSTS
-
-    def test_costs_have_input_and_output(self):
-        for model, costs in MODEL_COSTS.items():
-            assert "input" in costs
-            assert "output" in costs
-            assert isinstance(costs["input"], (int, float))
-            assert isinstance(costs["output"], (int, float))
-
-    def test_default_cost_exists(self):
-        assert "input" in DEFAULT_COST
-        assert "output" in DEFAULT_COST
 
 
 class TestBedrockModelMap:

@@ -25,14 +25,9 @@ def pre_mutation(context):
         context.skip = True
         return
 
-    # Skip dictionary constant definitions (MODEL_COSTS, PERSONAS, etc.)
+    # Skip dictionary constant definitions (PERSONAS, BEDROCK_MODEL_MAP, etc.)
     # These are configuration data, not logic
     if line.endswith("= {") or line.endswith("= {}"):
-        context.skip = True
-        return
-
-    # Skip cost/pricing constants
-    if '"input":' in line or '"output":' in line:
         context.skip = True
         return
 
@@ -93,8 +88,8 @@ def pre_mutation(context):
 
     # Skip model name string constants in dictionaries
     if context.filename == "providers.py":
-        # Skip MODEL_COSTS and BEDROCK_MODEL_MAP entries
-        if ('{"input":' in line or '": "' in line) and context.current_line_index < 100:
+        # Skip BEDROCK_MODEL_MAP entries
+        if '": "' in line and context.current_line_index < 100:
             context.skip = True
             return
         # Skip provider info tuples in list_providers

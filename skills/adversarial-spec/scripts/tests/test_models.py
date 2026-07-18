@@ -10,7 +10,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from models import (
     MAX_RETRIES,
     RETRY_BASE_DELAY,
-    CostTracker,
     ModelResponse,
     call_codex_model,
     call_gemini_cli_model,
@@ -49,7 +48,6 @@ class TestModelResponse:
         assert response.error is None  # Not ""
         assert response.input_tokens == 0  # Not 1
         assert response.output_tokens == 0  # Not 1
-        assert response.cost == 0.0  # Not 1.0
 
     def test_response_with_error(self):
         response = ModelResponse(
@@ -69,93 +67,9 @@ class TestModelResponse:
             spec="Spec",
             input_tokens=1000,
             output_tokens=500,
-            cost=0.05,
         )
         assert response.input_tokens == 1000
         assert response.output_tokens == 500
-        assert response.cost == 0.05
-
-
-class TestCostTracker:
-    def test_add_costs(self):
-        tracker = CostTracker()
-        tracker.add("gpt-4o", 1000, 500)
-
-        assert tracker.total_input_tokens == 1000
-        assert tracker.total_output_tokens == 500
-        assert tracker.total_cost > 0
-
-    def test_cost_calculation_uses_division(self):
-        # Mutation: / to * would make cost astronomically large
-        tracker = CostTracker()
-        # Use a model with known costs
-        cost = tracker.add("gpt-4o", 1_000_000, 1_000_000)
-        # With division by 1M, cost should be in dollars (single/double digits)
-        # With multiplication by 1M, cost would be trillions
-        assert cost < 1000  # Reasonable upper bound for 1M tokens
-
-    def test_default_values(self):
-        # Mutation: changing default 0.0 to 1.0 would fail
-        tracker = CostTracker()
-        assert tracker.total_input_tokens == 0
-        assert tracker.total_output_tokens == 0
-        assert tracker.total_cost == 0.0  # Must be exactly 0.0
-        assert tracker.by_model == {}
-
-    def test_tracks_by_model(self):
-        tracker = CostTracker()
-        tracker.add("gpt-4o", 1000, 500)
-        tracker.add("gemini/gemini-2.0-flash", 2000, 1000)
-
-        assert "gpt-4o" in tracker.by_model
-        assert "gemini/gemini-2.0-flash" in tracker.by_model
-        assert tracker.by_model["gpt-4o"]["input_tokens"] == 1000
-
-    def test_accumulates_for_same_model(self):
-        tracker = CostTracker()
-        tracker.add("gpt-4o", 1000, 500)
-        tracker.add("gpt-4o", 1000, 500)
-
-        assert tracker.by_model["gpt-4o"]["input_tokens"] == 2000
-        assert tracker.by_model["gpt-4o"]["output_tokens"] == 1000
-
-    def test_cost_accumulates_not_replaces(self):
-        # Mutation: += to = would fail this test
-        tracker = CostTracker()
-        cost1 = tracker.add("gpt-4o", 1000, 500)
-        cost2 = tracker.add("gpt-4o", 1000, 500)
-
-        # Total cost should be sum of both calls
-        expected_total = cost1 + cost2
-        assert tracker.by_model["gpt-4o"]["cost"] == expected_total
-        assert tracker.total_cost == expected_total
-
-    def test_summary_format(self):
-        tracker = CostTracker()
-        tracker.add("gpt-4o", 1000, 500)
-
-        summary = tracker.summary()
-        assert "Cost Summary" in summary
-        assert "Total tokens" in summary
-        assert "Total cost" in summary
-
-    def test_summary_starts_with_empty_line(self):
-        # Mutation: "" -> "XXXX" would change first line
-        tracker = CostTracker()
-        tracker.add("gpt-4o", 1000, 500)
-        summary = tracker.summary()
-        # Summary should start with empty line (newline)
-        assert summary.startswith("\n")
-        assert "XXXX" not in summary
-
-    def test_summary_shows_by_model_when_multiple(self):
-        tracker = CostTracker()
-        tracker.add("gpt-4o", 1000, 500)
-        tracker.add("gemini-pro", 2000, 1000)
-        summary = tracker.summary()
-        assert "By model:" in summary
-        assert "gpt-4o" in summary
-        assert "gemini-pro" in summary
 
 
 class TestDetectAgreement:
@@ -687,9 +601,7 @@ class TestCallGeminiCliModel:
             stdout="Test response from Gemini",
             stderr="",
         )
-        response, inp, out = call_gemini_cli_model(
-            "sys", "user", "gemini-cli/gemini-3-pro-preview"
-        )
+        call_gemini_cli_model("sys", "user", "gemini-cli/gemini-3-pro-preview")
         cmd = mock_run.call_args[0][0]
         assert "gemini-3-pro-preview" in cmd
         assert "gemini-cli/gemini-3-pro-preview" not in " ".join(cmd)
@@ -702,7 +614,7 @@ class TestCallGeminiCliModel:
             stdout="Test response from Gemini",
             stderr="",
         )
-        response, inp, out = call_gemini_cli_model("sys", "user", "gemini-cli/model")
+        response = call_gemini_cli_model("sys", "user", "gemini-cli/model")
         assert response == "Test response from Gemini"
 
     @patch("models.GEMINI_CLI_AVAILABLE", True)
@@ -713,7 +625,7 @@ class TestCallGeminiCliModel:
             stdout="Loaded cached credentials.\nServer 'context7' supports...\nLoading extension: foo\nActual response",
             stderr="",
         )
-        response, inp, out = call_gemini_cli_model("sys", "user", "gemini-cli/model")
+        response = call_gemini_cli_model("sys", "user", "gemini-cli/model")
         assert "Loaded cached" not in response
         assert "Server " not in response
         assert "Loading extension" not in response
@@ -760,21 +672,6 @@ class TestCallGeminiCliModel:
         mock_run.side_effect = FileNotFoundError()
         with pytest.raises(RuntimeError, match="not found in PATH"):
             call_gemini_cli_model("sys", "user", "gemini-cli/model")
-
-    @patch("models.GEMINI_CLI_AVAILABLE", True)
-    @patch("models.subprocess.run")
-    def test_estimates_tokens(self, mock_run):
-        mock_run.return_value = Mock(
-            returncode=0,
-            stdout="Response text here",
-            stderr="",
-        )
-        response, inp, out = call_gemini_cli_model(
-            "system prompt", "user message", "gemini-cli/model"
-        )
-        # Token estimation: len // 4
-        assert inp > 0
-        assert out > 0
 
     @patch("models.GEMINI_CLI_AVAILABLE", True)
     @patch("models.subprocess.run")
@@ -1037,7 +934,7 @@ class TestCallSingleModel:
     @patch("models.call_gemini_cli_model")
     @patch("models.GEMINI_CLI_AVAILABLE", True)
     def test_gemini_cli_extracts_spec_from_response(self, mock_gemini):
-        mock_gemini.return_value = ("Critique\n[SPEC]Extracted spec[/SPEC]", 100, 50)
+        mock_gemini.return_value = "Critique\n[SPEC]Extracted spec[/SPEC]"
 
         result = call_single_model("gemini-cli/gemini-3-pro-preview", "spec", 1, "prd")
         assert result.spec == "Extracted spec"
@@ -1049,7 +946,7 @@ class TestCallSingleModel:
         mock_gemini.side_effect = [
             Exception("First fail"),
             Exception("Second fail"),
-            ("[AGREE]", 10, 5),
+            "[AGREE]",
         ]
 
         call_single_model("gemini-cli/gemini-3-pro-preview", "spec", 1, "prd")

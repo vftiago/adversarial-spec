@@ -140,7 +140,6 @@ class TestCLICritique:
                 spec="# Revised",
                 input_tokens=100,
                 output_tokens=50,
-                cost=0.01,
             )
         ]
 
@@ -177,7 +176,6 @@ class TestCLICritique:
                 spec="# Final",
                 input_tokens=100,
                 output_tokens=50,
-                cost=0.01,
             ),
             ModelResponse(
                 model="gemini/gemini-2.0-flash",
@@ -186,7 +184,6 @@ class TestCLICritique:
                 spec="# Final",
                 input_tokens=80,
                 output_tokens=40,
-                cost=0.005,
             ),
         ]
 

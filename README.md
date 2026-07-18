@@ -419,20 +419,6 @@ Use when:
 - You want models to challenge your ideas, not homogenize them
 - Previous rounds removed things you wanted to keep
 
-### Cost Tracking
-
-Every critique round displays token usage and estimated cost:
-
-```
-=== Cost Summary ===
-Total tokens: 12,543 in / 3,221 out
-Total cost: $0.0847
-
-By model:
-  gpt-4o: $0.0523 (8,234 in / 2,100 out)
-  gemini/gemini-2.0-flash: $0.0324 (4,309 in / 1,121 out)
-```
-
 ### Saved Profiles
 
 Save frequently used configurations:
@@ -486,7 +472,7 @@ Output locations:
 - Printed to terminal
 - Written to `spec-output.md` (PRD) or `tech-spec-output.md` (tech spec)
 
-Debate summary includes rounds completed, cycles run, models involved, Claude's contributions, cost, and key refinements made.
+Debate summary includes rounds completed, cycles run, models involved, Claude's contributions, and key refinements made.
 
 ## CLI Reference
 

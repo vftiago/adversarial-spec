@@ -14,36 +14,6 @@ from prompts import FOCUS_AREAS, PERSONAS
 PROFILES_DIR = Path.home() / ".config" / "adversarial-spec" / "profiles"
 GLOBAL_CONFIG_PATH = Path.home() / ".claude" / "adversarial-spec" / "config.json"
 
-# Cost per 1M tokens (approximate, as of 2024)
-MODEL_COSTS = {
-    "gpt-4o": {"input": 2.50, "output": 10.00},
-    "gpt-4-turbo": {"input": 10.00, "output": 30.00},
-    "gpt-4": {"input": 30.00, "output": 60.00},
-    "gpt-3.5-turbo": {"input": 0.50, "output": 1.50},
-    "o1": {"input": 15.00, "output": 60.00},
-    "o1-mini": {"input": 3.00, "output": 12.00},
-    "claude-sonnet-4-20250514": {"input": 3.00, "output": 15.00},
-    "claude-opus-4-20250514": {"input": 15.00, "output": 75.00},
-    "gemini/gemini-2.0-flash": {"input": 0.075, "output": 0.30},
-    "gemini/gemini-pro": {"input": 0.50, "output": 1.50},
-    "xai/grok-3": {"input": 3.00, "output": 15.00},
-    "xai/grok-beta": {"input": 5.00, "output": 15.00},
-    "mistral/mistral-large": {"input": 2.00, "output": 6.00},
-    "groq/llama-3.3-70b-versatile": {"input": 0.59, "output": 0.79},
-    "deepseek/deepseek-chat": {"input": 0.14, "output": 0.28},
-    "zhipu/glm-4": {"input": 1.40, "output": 1.40},
-    "zhipu/glm-4-plus": {"input": 7.00, "output": 7.00},
-    # Codex CLI models (uses ChatGPT subscription, no per-token cost)
-    "codex/gpt-5.2-codex": {"input": 0.0, "output": 0.0},
-    "codex/gpt-5.1-codex-max": {"input": 0.0, "output": 0.0},
-    "codex/gpt-5.1-codex-mini": {"input": 0.0, "output": 0.0},
-    # Gemini CLI models (uses Google account, no per-token cost)
-    "gemini-cli/gemini-3-pro-preview": {"input": 0.0, "output": 0.0},
-    "gemini-cli/gemini-3-flash-preview": {"input": 0.0, "output": 0.0},
-}
-
-DEFAULT_COST = {"input": 5.00, "output": 15.00}
-
 # Check if Codex CLI is available
 CODEX_AVAILABLE = shutil.which("codex") is not None
 

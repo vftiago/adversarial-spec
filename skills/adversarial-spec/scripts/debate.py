@@ -68,7 +68,6 @@ except ImportError:
 from models import (  # noqa: E402
     ModelResponse,
     call_models_parallel,
-    cost_tracker,
     extract_tasks,
     generate_diff,
     is_o_series_model,
@@ -115,9 +114,6 @@ def add_core_arguments(parser: argparse.ArgumentParser) -> None:
 def add_output_arguments(parser: argparse.ArgumentParser) -> None:
     """Add output formatting arguments to parser."""
     parser.add_argument("--json", "-j", action="store_true", help="Output as JSON")
-    parser.add_argument(
-        "--show-cost", action="store_true", help="Show cost summary after critique"
-    )
 
 
 def add_critique_modifiers(parser: argparse.ArgumentParser) -> None:
@@ -747,16 +743,9 @@ def output_results(
                     "error": r.error,
                     "input_tokens": r.input_tokens,
                     "output_tokens": r.output_tokens,
-                    "cost": r.cost,
                 }
                 for r in results
             ],
-            "cost": {
-                "total": cost_tracker.total_cost,
-                "input_tokens": cost_tracker.total_input_tokens,
-                "output_tokens": cost_tracker.total_output_tokens,
-                "by_model": cost_tracker.by_model,
-            },
         }
         print(json.dumps(output, indent=2))
     else:
@@ -783,9 +772,6 @@ def output_results(
                 print(f"Agreed: {', '.join(agreed_models)}")
             if disagreed_models:
                 print(f"Critiqued: {', '.join(disagreed_models)}")
-
-        if args.show_cost:
-            print(cost_tracker.summary())
 
 
 def validate_models_before_run(models: list[str], bedrock_mode: bool) -> None:

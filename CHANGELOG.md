@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Removed
 
 - Telegram integration: `telegram_bot.py`, the `send-final` action, and the `--telegram`, `--poll-timeout`, and `--rounds` flags, along with related tests and documentation
+- Cost calculation: the hardcoded `MODEL_COSTS` pricing table, `CostTracker`, the `--show-cost` flag, and `cost` fields in output, along with related tests and documentation. Token counts are still reported where the transport returns real ones (API usage fields, Codex JSONL); the character-count estimates for Gemini CLI are gone
 
 ### Fixed
 

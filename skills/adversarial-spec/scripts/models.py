@@ -1,4 +1,4 @@
-"""Model calling, cost tracking, and response handling."""
+"""Model calling and response handling."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import os
 import subprocess
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
@@ -38,9 +38,7 @@ from prompts import (
 from providers import (
     CODEX_AVAILABLE,
     DEFAULT_CODEX_REASONING,
-    DEFAULT_COST,
     GEMINI_CLI_AVAILABLE,
-    MODEL_COSTS,
 )
 
 MAX_RETRIES = 3
@@ -75,56 +73,6 @@ class ModelResponse:
     error: Optional[str] = None
     input_tokens: int = 0
     output_tokens: int = 0
-    cost: float = 0.0
-
-
-@dataclass
-class CostTracker:
-    """Track token usage and costs across model calls."""
-
-    total_input_tokens: int = 0
-    total_output_tokens: int = 0
-    total_cost: float = 0.0
-    by_model: dict = field(default_factory=dict)
-
-    def add(self, model: str, input_tokens: int, output_tokens: int) -> float:
-        """Add usage for a model call and return the cost."""
-        costs = MODEL_COSTS.get(model, DEFAULT_COST)
-        cost = (input_tokens / 1_000_000 * costs["input"]) + (
-            output_tokens / 1_000_000 * costs["output"]
-        )
-
-        self.total_input_tokens += input_tokens
-        self.total_output_tokens += output_tokens
-        self.total_cost += cost
-
-        if model not in self.by_model:
-            self.by_model[model] = {"input_tokens": 0, "output_tokens": 0, "cost": 0.0}
-        self.by_model[model]["input_tokens"] += input_tokens
-        self.by_model[model]["output_tokens"] += output_tokens
-        self.by_model[model]["cost"] += cost
-
-        return cost
-
-    def summary(self) -> str:
-        """Generate cost summary string."""
-        lines = ["", "=== Cost Summary ==="]
-        lines.append(
-            f"Total tokens: {self.total_input_tokens:,} in / {self.total_output_tokens:,} out"
-        )
-        lines.append(f"Total cost: ${self.total_cost:.4f}")
-        if len(self.by_model) > 1:
-            lines.append("")
-            lines.append("By model:")
-            for model, data in self.by_model.items():
-                lines.append(
-                    f"  {model}: ${data['cost']:.4f} ({data['input_tokens']:,} in / {data['output_tokens']:,} out)"
-                )
-        return "\n".join(lines)
-
-
-# Global cost tracker instance
-cost_tracker = CostTracker()
 
 
 def load_context_files(context_paths: list[str]) -> str:
@@ -375,7 +323,7 @@ def call_gemini_cli_model(
     user_message: str,
     model: str,
     timeout: int = 600,
-) -> tuple[str, int, int]:
+) -> str:
     """
     Call Gemini CLI for model inference using Google account authentication.
 
@@ -386,8 +334,7 @@ def call_gemini_cli_model(
         timeout: Timeout in seconds (default 10 minutes)
 
     Returns:
-        Tuple of (response_text, input_tokens, output_tokens)
-        Note: Gemini CLI doesn't report token usage, so tokens are estimated.
+        Response text. Gemini CLI doesn't report token usage.
 
     Raises:
         RuntimeError: If Gemini CLI is not available or fails
@@ -441,12 +388,7 @@ USER REQUEST:
         if not response_text:
             raise RuntimeError("No response from Gemini CLI")
 
-        # Estimate tokens (Gemini CLI doesn't report actual usage)
-        # Rough estimate: 4 chars per token
-        input_tokens = len(full_prompt) // 4
-        output_tokens = len(response_text) // 4
-
-        return response_text, input_tokens, output_tokens
+        return response_text
 
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"Gemini CLI timed out after {timeout}s")
@@ -524,8 +466,6 @@ def call_single_model(
                         file=sys.stderr,
                     )
 
-                cost = cost_tracker.add(model, input_tokens, output_tokens)
-
                 return ModelResponse(
                     model=model,
                     response=content,
@@ -533,7 +473,6 @@ def call_single_model(
                     spec=extracted,
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
-                    cost=cost,
                 )
             except Exception as e:
                 last_error = str(e)
@@ -559,7 +498,7 @@ def call_single_model(
         last_error = None
         for attempt in range(MAX_RETRIES):
             try:
-                content, input_tokens, output_tokens = call_gemini_cli_model(
+                content = call_gemini_cli_model(
                     system_prompt=system_prompt,
                     user_message=user_message,
                     model=model,
@@ -574,16 +513,11 @@ def call_single_model(
                         file=sys.stderr,
                     )
 
-                cost = cost_tracker.add(model, input_tokens, output_tokens)
-
                 return ModelResponse(
                     model=model,
                     response=content,
                     agreed=agreed,
                     spec=extracted,
-                    input_tokens=input_tokens,
-                    output_tokens=output_tokens,
-                    cost=cost,
                 )
             except Exception as e:
                 last_error = str(e)
@@ -639,8 +573,6 @@ def call_single_model(
             input_tokens = response.usage.prompt_tokens if response.usage else 0
             output_tokens = response.usage.completion_tokens if response.usage else 0
 
-            cost = cost_tracker.add(display_model, input_tokens, output_tokens)
-
             return ModelResponse(
                 model=display_model,
                 response=content,
@@ -648,7 +580,6 @@ def call_single_model(
                 spec=extracted,
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
-                cost=cost,
             )
         except Exception as e:
             last_error = str(e)

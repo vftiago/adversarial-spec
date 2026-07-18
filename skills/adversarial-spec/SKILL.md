@@ -728,22 +728,6 @@ This shifts the default from "sand off anything unusual" to "add protective deta
 
 Can be combined with other flags: `--preserve-intent --focus security`
 
-### Cost Tracking
-
-Every critique round displays token usage and estimated cost:
-
-```
-=== Cost Summary ===
-Total tokens: 12,543 in / 3,221 out
-Total cost: $0.0847
-
-By model:
-  gpt-4o: $0.0523 (8,234 in / 2,100 out)
-  gemini/gemini-2.0-flash: $0.0324 (4,309 in / 1,121 out)
-```
-
-Cost is also included in JSON output.
-
 ### Saved Profiles
 
 Save frequently used configurations as profiles:
