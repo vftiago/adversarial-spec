@@ -731,6 +731,11 @@ class TestGetAvailableProviders:
                 available = get_available_providers()
                 provider_names = [name for name, _, _ in available]
                 assert "Codex CLI" in provider_names
+                # Bare codex/ default: the CLI picks its own configured model
+                for name, key, model in available:
+                    if name == "Codex CLI":
+                        assert model == "codex/"
+                        assert key is None
 
     def test_includes_copilot_cli_when_available(self):
         from providers import get_available_providers
@@ -819,6 +824,11 @@ class TestValidateModelCredentials:
         with patch("providers.CODEX_AVAILABLE", True):
             valid, invalid = validate_model_credentials(["codex/gpt-5.2-codex"])
             assert valid == ["codex/gpt-5.2-codex"]
+            assert invalid == []
+
+        with patch("providers.CODEX_AVAILABLE", True):
+            valid, invalid = validate_model_credentials(["codex/"])
+            assert valid == ["codex/"]
             assert invalid == []
 
         with patch("providers.CODEX_AVAILABLE", False):

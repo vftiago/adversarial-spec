@@ -29,23 +29,25 @@ The command examples below use `"$DEBATE_PY"`. Shell state does not persist betw
 
 ## Supported Providers
 
-| Provider   | API Key Env Var        | Example Models                              |
+For API providers, any model ID the provider offers works — the name is passed through to the provider verbatim. The table shows the prefix syntax, not a list of supported models.
+
+| Provider   | API Key Env Var        | Model Syntax                                |
 |------------|------------------------|---------------------------------------------|
-| OpenAI     | `OPENAI_API_KEY`       | `gpt-5.2`, `gpt-4o`, `gpt-4-turbo`, `o1`    |
-| Anthropic  | `ANTHROPIC_API_KEY`    | `claude-sonnet-4-20250514`, `claude-opus-4-20250514`  |
-| Google     | `GEMINI_API_KEY`       | `gemini/gemini-2.0-flash`, `gemini/gemini-pro` |
-| xAI        | `XAI_API_KEY`          | `xai/grok-3`, `xai/grok-beta`               |
-| Mistral    | `MISTRAL_API_KEY`      | `mistral/mistral-large`, `mistral/codestral`|
-| Groq       | `GROQ_API_KEY`         | `groq/llama-3.3-70b-versatile`              |
-| OpenRouter | `OPENROUTER_API_KEY`   | `openrouter/openai/gpt-4o`, `openrouter/anthropic/claude-3.5-sonnet` |
-| Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/deepseek-chat`                    |
-| Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/glm-4`, `zhipu/glm-4-plus`           |
-| Codex CLI  | (ChatGPT subscription) | `codex/gpt-5.5`, or any `/model` picker entry |
-| Copilot CLI | (Copilot subscription) | `copilot/auto`, `copilot/gpt-5.6-terra` |
+| OpenAI     | `OPENAI_API_KEY`       | bare model ID, e.g. `gpt-4o`                |
+| Anthropic  | `ANTHROPIC_API_KEY`    | bare model ID, e.g. `claude-sonnet-4-20250514` |
+| Google     | `GEMINI_API_KEY`       | `gemini/<model>`                            |
+| xAI        | `XAI_API_KEY`          | `xai/<model>`                               |
+| Mistral    | `MISTRAL_API_KEY`      | `mistral/<model>`                           |
+| Groq       | `GROQ_API_KEY`         | `groq/<model>`                              |
+| OpenRouter | `OPENROUTER_API_KEY`   | `openrouter/<vendor>/<model>`               |
+| Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/<model>`                          |
+| Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/<model>`                             |
+| Codex CLI  | (ChatGPT subscription) | `codex/` (CLI's default), or `codex/<name>` from the `/model` picker |
+| Copilot CLI | (Copilot subscription) | `copilot/auto`, or `copilot/<slug>` from the `/model` picker |
 
 **Codex CLI Setup:**
 - Install: `npm install -g @openai/codex && codex login`
-- Models: any entry from the interactive `/model` picker (e.g. `gpt-5.5`); the name is passed through to `codex --model`, and invalid names fail fast
+- Models: bare `codex/` uses the CLI's own configured default model (no name to go stale); or any entry from the interactive `/model` picker — the name is passed through to `codex --model`, and invalid names fail fast
 - Reasoning effort: `--codex-reasoning` (minimal, low, medium, high, xhigh)
 - Web search: `--codex-search` (enables web search for current information)
 
@@ -330,35 +332,11 @@ Then present available models to the user as a multi-select question (use your h
 
 **When building the options list, exclude opponents that run through the same CLI or subscription you are running on** — they draw on the same quota, and a long debate can exhaust it mid-run. The test is the harness, not the model family: a Copilot host must not field `copilot/` opponents even if the two sides run different models. If the user explicitly asks for such an opponent, warn them about the shared quota and proceed.
 
-**If OPENAI_API_KEY is set, include:**
-- `gpt-4o` - Fast, good for general critique
-- `o1` - Stronger reasoning, slower
-
-**If ANTHROPIC_API_KEY is set, include:**
-- `claude-sonnet-4-20250514` - Claude 3.5 Sonnet v2, excellent reasoning
-- `claude-opus-4-20250514` - Claude 3 Opus, highest capability
-
-**If GEMINI_API_KEY is set, include:**
-- `gemini/gemini-2.0-flash` - Fast, good balance
-
-**If XAI_API_KEY is set, include:**
-- `xai/grok-3` - Alternative perspective
-
-**If MISTRAL_API_KEY is set, include:**
-- `mistral/mistral-large` - European perspective
-
-**If GROQ_API_KEY is set, include:**
-- `groq/llama-3.3-70b-versatile` - Fast open-source
-
-**If DEEPSEEK_API_KEY is set, include:**
-- `deepseek/deepseek-chat` - Cost-effective
-
-**If ZHIPUAI_API_KEY is set, include:**
-- `zhipu/glm-4` - Chinese language model
-- `zhipu/glm-4-plus` - Enhanced GLM model
+**For each API provider whose key is set**, offer one option using that provider's model syntax (see the Supported Providers table). Model names are passed through verbatim, so prefer current model IDs you know of over the docs' examples, and let the user substitute any model the provider offers.
 
 **If Codex CLI is installed, include:**
-- `codex/gpt-5.5` - OpenAI via Codex CLI (any model from the codex `/model` picker works; the name is passed through to `codex --model`)
+- `codex/` - the Codex CLI's own configured default model (always valid)
+- To offer a specific model, ask the user which entries their interactive `codex` `/model` picker shows; the name is passed through to `codex --model`, and invalid names fail fast
 
 **If Copilot CLI is installed, include:**
 - `copilot/auto` - GitHub Copilot picks the model (always valid)
@@ -557,7 +535,7 @@ After the user review period, or if explicitly requested:
    ```
 
 **Use cases for additional cycles:**
-- First cycle with faster/cheaper models (gpt-4o), second cycle with stronger models (o1, claude-opus)
+- First cycle with faster/cheaper models, second cycle with stronger reasoning models
 - First cycle for structure and completeness, second cycle for security or performance focus
 - Fresh perspective after user-requested changes
 

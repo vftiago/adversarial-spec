@@ -233,8 +233,9 @@ def call_codex_model(
     Args:
         system_prompt: System instructions for the model
         user_message: User prompt to send
-        model: Model name (e.g., "codex/gpt-5.5" -> uses "gpt-5.5"). Passed
-            directly to `codex --model`.
+        model: Model name after the "codex/" prefix, passed directly to
+            `codex --model`. Bare "codex/" omits the flag so the CLI's own
+            configured default model is used.
         reasoning_effort: Thinking level (minimal, low, medium, high, xhigh). Default: xhigh
         timeout: Timeout in seconds (default 10 minutes)
         search: Enable web search capability for Codex
@@ -265,13 +266,13 @@ USER REQUEST:
             "codex",
             "exec",
             "--json",
-            "--full-auto",
+            "--sandbox",
+            "workspace-write",
             "--skip-git-repo-check",
-            "--model",
-            actual_model,
-            "-c",
-            f'model_reasoning_effort="{reasoning_effort}"',
         ]
+        if actual_model:
+            cmd.extend(["--model", actual_model])
+        cmd.extend(["-c", f'model_reasoning_effort="{reasoning_effort}"'])
         if search:
             cmd.append("--search")
         cmd.append(full_prompt)

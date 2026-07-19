@@ -6,7 +6,7 @@ Sends specs to multiple LLMs for critique using LiteLLM.
 Usage:
     echo "spec" | python3 debate.py critique --models gpt-4o
     echo "spec" | python3 debate.py critique --models gpt-4o,gemini/gemini-2.0-flash,xai/grok-3 --doc-type prd
-    echo "spec" | python3 debate.py critique --models codex/gpt-5.5,gemini/gemini-2.0-flash --doc-type tech
+    echo "spec" | python3 debate.py critique --models codex/,gemini/gemini-2.0-flash --doc-type tech
     echo "spec" | python3 debate.py critique --models gpt-4o --focus security
     echo "spec" | python3 debate.py critique --models gpt-4o --persona "security engineer"
     echo "spec" | python3 debate.py critique --models gpt-4o --context ./api.md --context ./schema.sql
@@ -20,15 +20,15 @@ Usage:
     python3 debate.py profiles
     python3 debate.py sessions
 
-Supported providers (set corresponding API key):
-    OpenAI:     OPENAI_API_KEY       models: gpt-4o, gpt-4-turbo, o1, etc.
-    Anthropic:  ANTHROPIC_API_KEY    models: claude-sonnet-4-20250514, claude-opus-4-20250514, etc.
-    Google:     GEMINI_API_KEY       models: gemini/gemini-2.0-flash, gemini/gemini-pro, etc.
-    xAI:        XAI_API_KEY          models: xai/grok-3, xai/grok-beta, etc.
-    Mistral:    MISTRAL_API_KEY      models: mistral/mistral-large, etc.
-    Groq:       GROQ_API_KEY         models: groq/llama-3.3-70b, etc.
-    OpenRouter: OPENROUTER_API_KEY   models: openrouter/openai/gpt-4o, openrouter/anthropic/claude-3.5-sonnet, etc.
-    Codex CLI:  (ChatGPT subscription) models: codex/gpt-5.5, or any /model picker entry
+Supported providers (set corresponding API key; any model ID the provider offers works):
+    OpenAI:     OPENAI_API_KEY       syntax: gpt-4o, etc.
+    Anthropic:  ANTHROPIC_API_KEY    syntax: claude-sonnet-4-20250514, etc.
+    Google:     GEMINI_API_KEY       syntax: gemini/<model>
+    xAI:        XAI_API_KEY          syntax: xai/<model>
+    Mistral:    MISTRAL_API_KEY      syntax: mistral/<model>
+    Groq:       GROQ_API_KEY         syntax: groq/<model>
+    OpenRouter: OPENROUTER_API_KEY   syntax: openrouter/<vendor>/<model>
+    Codex CLI:  (ChatGPT subscription) models: codex/ (CLI's configured default), or codex/<name> from the /model picker
                 Install: npm install -g @openai/codex && codex login
                 Reasoning: --codex-reasoning xhigh (minimal, low, medium, high, xhigh)
     Copilot CLI: (Copilot subscription) models: copilot/auto, or copilot/<slug>
@@ -168,7 +168,7 @@ def add_codex_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--codex-reasoning",
         default=DEFAULT_CODEX_REASONING,
-        choices=["low", "medium", "high", "xhigh"],
+        choices=["minimal", "low", "medium", "high", "xhigh"],
         help=f"Reasoning effort for Codex CLI models (default: {DEFAULT_CODEX_REASONING})",
     )
     parser.add_argument(
@@ -408,38 +408,13 @@ def parse_models(args: argparse.Namespace) -> list[str]:
                 "Error: No API keys configured and no models specified.",
                 file=sys.stderr,
             )
-            print("\nAvailable providers:", file=sys.stderr)
             print(
-                "  OpenAI:    Set OPENAI_API_KEY for gpt-4o, o1, etc.", file=sys.stderr
-            )
-            print(
-                "  Anthropic: Set ANTHROPIC_API_KEY for claude-sonnet-4-20250514, etc.",
+                "\nSet an API key (e.g. OPENAI_API_KEY), install a supported CLI"
+                " (codex, copilot), or specify models explicitly: --models gpt-4o",
                 file=sys.stderr,
             )
             print(
-                "  Google:    Set GEMINI_API_KEY for gemini/gemini-2.0-flash, etc.",
-                file=sys.stderr,
-            )
-            print("  xAI:       Set XAI_API_KEY for xai/grok-3, etc.", file=sys.stderr)
-            print(
-                "  Mistral:   Set MISTRAL_API_KEY for mistral/mistral-large, etc.",
-                file=sys.stderr,
-            )
-            print(
-                "  Groq:      Set GROQ_API_KEY for groq/llama-3.3-70b-versatile, etc.",
-                file=sys.stderr,
-            )
-            print(
-                "  Deepseek:  Set DEEPSEEK_API_KEY for deepseek/deepseek-chat, etc.",
-                file=sys.stderr,
-            )
-            print(
-                "  Zhipu:     Set ZHIPUAI_API_KEY for zhipu/glm-4, etc.",
-                file=sys.stderr,
-            )
-            print("\nOr specify models explicitly: --models gpt-4o", file=sys.stderr)
-            print(
-                "\nRun 'python3 debate.py providers' to see which keys are set.",
+                "\nRun 'python3 debate.py providers' to see all providers and which credentials are set.",
                 file=sys.stderr,
             )
             sys.exit(2)

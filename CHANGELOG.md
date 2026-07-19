@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Model names are no longer enumerated in code or docs: bare `codex/` now omits `--model` so the Codex CLI's own configured default is used (and is the auto-detect default, like `copilot/auto`), and provider docs show prefix syntax with a single example instead of model lists that go stale
+- `--codex-reasoning` now accepts `minimal`, which the docs already claimed but the argument parser rejected. Note: `minimal` can be rejected upstream (HTTP 400) if the Codex config enables tools like web search that require higher reasoning effort
+- Codex CLI invocation uses `--sandbox workspace-write` instead of the `--full-auto` alias, which codex 0.143.0 deprecated
+
 ### Removed
 
 - Telegram integration: `telegram_bot.py`, the `send-final` action, and the `--telegram`, `--poll-timeout`, and `--rounds` flags, along with related tests and documentation

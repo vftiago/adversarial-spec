@@ -243,25 +243,20 @@ def list_providers():
         )
         print("-" * 60 + "\n")
 
+    # (display name, env var to check, model syntax) — the env var mapping is
+    # what the status display checks; the syntax shows the prefix format only,
+    # any model ID the provider offers works.
     providers = [
-        ("OpenAI", "OPENAI_API_KEY", "gpt-4o, gpt-4-turbo, o1"),
-        (
-            "Anthropic",
-            "ANTHROPIC_API_KEY",
-            "claude-sonnet-4-20250514, claude-opus-4-20250514",
-        ),
-        ("Google", "GEMINI_API_KEY", "gemini/gemini-2.0-flash, gemini/gemini-pro"),
-        ("xAI", "XAI_API_KEY", "xai/grok-3, xai/grok-beta"),
-        ("Mistral", "MISTRAL_API_KEY", "mistral/mistral-large, mistral/codestral"),
-        ("Groq", "GROQ_API_KEY", "groq/llama-3.3-70b-versatile"),
-        ("Together", "TOGETHER_API_KEY", "together_ai/meta-llama/Llama-3-70b"),
-        (
-            "OpenRouter",
-            "OPENROUTER_API_KEY",
-            "openrouter/openai/gpt-4o, openrouter/anthropic/claude-3.5-sonnet",
-        ),
-        ("Deepseek", "DEEPSEEK_API_KEY", "deepseek/deepseek-chat"),
-        ("Zhipu", "ZHIPUAI_API_KEY", "zhipu/glm-4, zhipu/glm-4-plus"),
+        ("OpenAI", "OPENAI_API_KEY", "<model>"),
+        ("Anthropic", "ANTHROPIC_API_KEY", "<model>"),
+        ("Google", "GEMINI_API_KEY", "gemini/<model>"),
+        ("xAI", "XAI_API_KEY", "xai/<model>"),
+        ("Mistral", "MISTRAL_API_KEY", "mistral/<model>"),
+        ("Groq", "GROQ_API_KEY", "groq/<model>"),
+        ("Together", "TOGETHER_API_KEY", "together_ai/<vendor>/<model>"),
+        ("OpenRouter", "OPENROUTER_API_KEY", "openrouter/<vendor>/<model>"),
+        ("Deepseek", "DEEPSEEK_API_KEY", "deepseek/<model>"),
+        ("Zhipu", "ZHIPUAI_API_KEY", "zhipu/<model>"),
     ]
 
     if bedrock_config.get("enabled"):
@@ -269,17 +264,17 @@ def list_providers():
     else:
         print("Supported providers:\n")
 
-    for name, key, models in providers:
+    for name, key, syntax in providers:
         status = "[set]" if os.environ.get(key) else "[not set]"
         print(f"  {name:12} {key:24} {status}")
-        print(f"             Example models: {models}")
+        print(f"             Syntax: {syntax} (any model ID the provider offers)")
         print()
 
     # Codex CLI (uses ChatGPT subscription, not API key)
     codex_status = "[installed]" if CODEX_AVAILABLE else "[not installed]"
     print(f"  {'Codex CLI':12} {'(ChatGPT subscription)':24} {codex_status}")
     print(
-        "             Models: codex/gpt-5.5, or any model your ChatGPT subscription offers (run codex and use /model to list)"
+        "             Models: codex/ (the CLI's configured default), or codex/<name> for any model your ChatGPT subscription offers (run codex and use /model to list)"
     )
     print(
         "             Reasoning: --codex-reasoning (minimal, low, medium, high, xhigh)"
@@ -354,7 +349,7 @@ def get_available_providers() -> list[tuple[str, Optional[str], str]]:
 
     # Add Codex CLI if available
     if CODEX_AVAILABLE:
-        available.append(("Codex CLI", None, "codex/gpt-5.5"))
+        available.append(("Codex CLI", None, "codex/"))
 
     # Add Copilot CLI if available
     if COPILOT_AVAILABLE:

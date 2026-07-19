@@ -72,19 +72,21 @@ DEBATE_PY="$(find .claude .github .agents ~/.claude ~/.copilot ~/.agents -name d
 
 ## Supported Models
 
-| Provider   | Env Var                | Example Models                               |
+For API providers, any model ID the provider offers works — the name is passed through verbatim. The table shows the prefix syntax, not a list of supported models.
+
+| Provider   | Env Var                | Model Syntax                                 |
 |------------|------------------------|----------------------------------------------|
-| OpenAI     | `OPENAI_API_KEY`       | `gpt-4o`, `gpt-4-turbo`, `o1`                |
-| Anthropic  | `ANTHROPIC_API_KEY`    | `claude-sonnet-4-20250514`, `claude-opus-4-20250514` |
-| Google     | `GEMINI_API_KEY`       | `gemini/gemini-2.0-flash`, `gemini/gemini-pro` |
-| xAI        | `XAI_API_KEY`          | `xai/grok-3`, `xai/grok-beta`                |
-| Mistral    | `MISTRAL_API_KEY`      | `mistral/mistral-large`, `mistral/codestral` |
-| Groq       | `GROQ_API_KEY`         | `groq/llama-3.3-70b-versatile`               |
-| OpenRouter | `OPENROUTER_API_KEY`   | `openrouter/openai/gpt-4o`, `openrouter/anthropic/claude-3.5-sonnet` |
-| Codex CLI  | ChatGPT subscription   | `codex/gpt-5.5`, or any `/model` picker entry |
-| Copilot CLI | Copilot subscription  | `copilot/auto`, `copilot/gpt-5.6-terra` |
-| Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/deepseek-chat`                     |
-| Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/glm-4`, `zhipu/glm-4-plus`            |
+| OpenAI     | `OPENAI_API_KEY`       | bare model ID, e.g. `gpt-4o`                 |
+| Anthropic  | `ANTHROPIC_API_KEY`    | bare model ID, e.g. `claude-sonnet-4-20250514` |
+| Google     | `GEMINI_API_KEY`       | `gemini/<model>`                             |
+| xAI        | `XAI_API_KEY`          | `xai/<model>`                                |
+| Mistral    | `MISTRAL_API_KEY`      | `mistral/<model>`                            |
+| Groq       | `GROQ_API_KEY`         | `groq/<model>`                               |
+| OpenRouter | `OPENROUTER_API_KEY`   | `openrouter/<vendor>/<model>`                |
+| Codex CLI  | ChatGPT subscription   | `codex/` (CLI's default), or `codex/<name>` from the `/model` picker |
+| Copilot CLI | Copilot subscription  | `copilot/auto`, or `copilot/<slug>` from the `/model` picker |
+| Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/<model>`                           |
+| Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/<model>`                              |
 
 Check which keys are configured:
 
@@ -133,14 +135,7 @@ export OPENROUTER_API_KEY="sk-or-..."
 python3 debate.py critique --models openrouter/openai/gpt-4o,openrouter/anthropic/claude-3.5-sonnet < spec.md
 ```
 
-**Popular OpenRouter models:**
-- `openrouter/openai/gpt-4o` - GPT-4o via OpenRouter
-- `openrouter/anthropic/claude-3.5-sonnet` - Claude 3.5 Sonnet
-- `openrouter/google/gemini-2.0-flash` - Gemini 2.0 Flash
-- `openrouter/meta-llama/llama-3.3-70b-instruct` - Llama 3.3 70B
-- `openrouter/qwen/qwen-2.5-72b-instruct` - Qwen 2.5 72B
-
-See the full model list at [openrouter.ai/models](https://openrouter.ai/models).
+Model names use the `openrouter/<vendor>/<model>` form and are passed through verbatim; see the current model list at [openrouter.ai/models](https://openrouter.ai/models).
 
 ## Codex CLI Support
 
@@ -152,8 +147,8 @@ See the full model list at [openrouter.ai/models](https://openrouter.ai/models).
 # Install Codex CLI (requires ChatGPT Pro subscription)
 npm install -g @openai/codex
 
-# Use Codex models (prefix with codex/)
-python3 debate.py critique --models codex/gpt-5.5,gemini/gemini-2.0-flash < spec.md
+# Use Codex models (prefix with codex/; bare codex/ uses the CLI's configured default)
+python3 debate.py critique --models codex/,gemini/gemini-2.0-flash < spec.md
 ```
 
 **Reasoning effort:**
@@ -162,14 +157,14 @@ Control how much thinking time the model uses with `--codex-reasoning`:
 
 ```bash
 # Available levels: low, medium, high, xhigh (default: xhigh)
-python3 debate.py critique --models codex/gpt-5.5 --codex-reasoning high < spec.md
+python3 debate.py critique --models codex/ --codex-reasoning high < spec.md
 ```
 
 Higher reasoning effort produces more thorough analysis but uses more tokens.
 
 **Model names:**
 
-The name after the `codex/` prefix is passed directly to `codex --model`, so any model your ChatGPT subscription offers works (e.g. `codex/gpt-5.5`). Run `codex` and type `/model` to see the current list; invalid names fail fast with a clear error before any inference runs.
+Bare `codex/` omits the `--model` flag entirely, so the Codex CLI uses its own configured default — always valid, with no model name to go stale. To pin a specific model, the name after the `codex/` prefix is passed directly to `codex --model`, so any model your ChatGPT subscription offers works. Run `codex` and type `/model` to see the current list; invalid names fail fast with a clear error before any inference runs.
 
 Check Codex CLI installation status:
 
@@ -326,7 +321,7 @@ After all models agree, you enter a review period with three options:
 
 Run multiple cycles with different strategies:
 
-- First cycle with fast models (gpt-4o), second with stronger models (o1)
+- First cycle with fast models, second with stronger reasoning models
 - First cycle for structure/completeness, second for security focus
 - Fresh perspective after user-requested changes
 

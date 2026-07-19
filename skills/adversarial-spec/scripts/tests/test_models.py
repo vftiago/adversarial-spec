@@ -457,6 +457,18 @@ class TestCallCodexModel:
 
     @patch("models.CODEX_AVAILABLE", True)
     @patch("models.subprocess.run")
+    def test_bare_prefix_omits_model_flag(self, mock_run):
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout='{"type":"item.completed","item":{"type":"agent_message","text":"Response"}}\n{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":50}}',
+            stderr="",
+        )
+        call_codex_model("sys", "user", "codex/")
+        cmd = mock_run.call_args[0][0]
+        assert "--model" not in cmd
+
+    @patch("models.CODEX_AVAILABLE", True)
+    @patch("models.subprocess.run")
     def test_parses_jsonl_response(self, mock_run):
         mock_run.return_value = Mock(
             returncode=0,
