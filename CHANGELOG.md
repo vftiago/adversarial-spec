@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- All CLI adapters now run their subprocess from a neutral, empty temporary directory, extending the isolation the Claude CLI adapter shipped with: project instruction files (`AGENTS.md`, `.github/copilot-instructions.md`, `CLAUDE.md`) can no longer steer the "independent" critique, and codex's workspace write access is confined to a throwaway directory instead of the caller's project. Global per-user instruction files (e.g. `~/.codex/AGENTS.md`) remain outside our control
 - Model dispatch is consolidated behind an adapter registry: `CLI_PROVIDERS` (availability, install hints, defaults) and a matching prefix→adapter table, with litellm as the single no-prefix fallback. `call_single_model` and `call_model_text` now share one dispatch point and one retry loop instead of four hand-rolled copies; validation, the providers listing, auto-detect defaults, and missing-credential hints all read the same table
 - A missing CLI binary now fails fast with the install hint instead of being retried three times with exponential backoff
 

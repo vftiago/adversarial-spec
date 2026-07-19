@@ -144,6 +144,8 @@ Higher reasoning effort produces more thorough analysis but uses more tokens.
 
 Bare `codex/` omits the `--model` flag entirely, so the Codex CLI uses its own configured default — always valid, with no model name to go stale. To pin a specific model, the name after the `codex/` prefix is passed directly to `codex --model`, so any model your ChatGPT subscription offers works. Run `codex` and type `/model` to see the current list; invalid names fail fast with a clear error before any inference runs.
 
+**Independence:** critiques run from a neutral working directory, so your project's `AGENTS.md` can't steer the review and codex's workspace write access is confined to an empty throwaway directory.
+
 Check Codex CLI installation status:
 
 ```bash
@@ -173,6 +175,8 @@ The name after the `copilot/` prefix is passed directly to `copilot --model`, so
 - For a specific model, run `copilot` and type `/model` to see what your subscription offers (there is no non-interactive listing), then lowercase the display name and replace spaces with hyphens (e.g. "GPT-5.6 Terra" becomes `copilot/gpt-5.6-terra`)
 
 Invalid names fail fast with `Model "..." is not available` before any inference runs, so no quota is consumed.
+
+**Independence:** critiques run from a neutral working directory, so your project's `.github/copilot-instructions.md` (or `AGENTS.md`) can't steer the review.
 
 Note: if Copilot CLI is your host (see [Hosts](#hosts)), don't use `copilot/` opponents — they share the host's subscription quota.
 

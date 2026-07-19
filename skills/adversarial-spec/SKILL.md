@@ -51,10 +51,12 @@ For API providers, any model ID the provider offers works — the name is passed
 - Models: bare `codex/` uses the CLI's own configured default model (no name to go stale); or any entry from the interactive `/model` picker — the name is passed through to `codex --model`, and invalid names fail fast
 - Reasoning effort: `--codex-reasoning` (minimal, low, medium, high, xhigh)
 - Web search: `--codex-search` (enables web search for current information)
+- Critiques run from a neutral cwd, so project AGENTS.md can't steer the review and workspace writes are confined to a throwaway directory
 
 **Copilot CLI Setup:**
 - Install: `npm install -g @github/copilot && copilot login`
 - Models: `auto` (always valid), or any entry from the interactive `/model` picker — lowercase the display name, hyphens for spaces (e.g. GPT-5.6 Terra -> `gpt-5.6-terra`). There is no non-interactive model listing; invalid names fail fast without consuming quota.
+- Critiques run from a neutral cwd, so project copilot-instructions.md/AGENTS.md can't steer the review
 - No API key needed - uses GitHub Copilot subscription
 
 **Claude CLI Setup:**

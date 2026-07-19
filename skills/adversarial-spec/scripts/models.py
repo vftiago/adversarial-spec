@@ -49,6 +49,24 @@ class ModelUnavailableError(RuntimeError):
     """The model's CLI transport is not installed; retrying cannot help."""
 
 
+def _run_cli(cmd: list[str], timeout: int) -> subprocess.CompletedProcess:
+    """Run a CLI adapter subprocess from a neutral, empty temp cwd.
+
+    Keeps project instruction files (CLAUDE.md, AGENTS.md,
+    copilot-instructions.md) out of the "independent" critique and confines
+    any workspace writes to a throwaway directory. Global per-user
+    instruction files (e.g. ~/.codex/AGENTS.md) are outside our control.
+    """
+    with tempfile.TemporaryDirectory(prefix="adversarial-spec-") as neutral_cwd:
+        return subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            cwd=neutral_cwd,
+        )
+
+
 def is_o_series_model(model: str) -> bool:
     """
     Check if a model is an OpenAI O-series model.
@@ -282,7 +300,7 @@ USER REQUEST:
             cmd.append("--search")
         cmd.append(full_prompt)
 
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        result = _run_cli(cmd, timeout)
 
         if result.returncode != 0:
             error_msg = (
@@ -375,7 +393,7 @@ USER REQUEST:
             actual_model,
         ]
 
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        result = _run_cli(cmd, timeout)
 
         if result.returncode != 0:
             error_msg = (
@@ -451,16 +469,7 @@ def call_claude_cli_model(
         cmd.extend(["--model", actual_model])
 
     try:
-        # Neutral cwd: an empty temp dir, so no project files can leak into
-        # the "independent" critique even if context injection changes.
-        with tempfile.TemporaryDirectory(prefix="adversarial-spec-") as neutral_cwd:
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                cwd=neutral_cwd,
-            )
+        result = _run_cli(cmd, timeout)
 
         if result.returncode != 0:
             error_msg = (

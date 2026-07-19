@@ -459,6 +459,23 @@ class TestCallCodexModel:
 
     @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
+    def test_runs_from_neutral_cwd(self, mock_run):
+        import os
+
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout='{"type":"item.completed","item":{"type":"agent_message","text":"Response"}}\n{"type":"turn.completed","usage":{"input_tokens":100,"output_tokens":50}}',
+            stderr="",
+        )
+        call_codex_model("sys", "user", "codex/model")
+        # Neutral temp cwd so AGENTS.md can't leak in and workspace-write
+        # can't touch the caller's project
+        neutral_cwd = mock_run.call_args[1]["cwd"]
+        assert neutral_cwd is not None
+        assert neutral_cwd != os.getcwd()
+
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
+    @patch("models.subprocess.run")
     def test_bare_prefix_omits_model_flag(self, mock_run):
         mock_run.return_value = Mock(
             returncode=0,
@@ -631,6 +648,22 @@ class TestCallCopilotCliModel:
         )
         response = call_copilot_cli_model("sys", "user", "copilot/model")
         assert response == "Test response from Copilot"
+
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
+    @patch("models.subprocess.run")
+    def test_runs_from_neutral_cwd(self, mock_run):
+        import os
+
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout="Response",
+            stderr="",
+        )
+        call_copilot_cli_model("sys", "user", "copilot/model")
+        # Neutral temp cwd so copilot-instructions.md can't leak in
+        neutral_cwd = mock_run.call_args[1]["cwd"]
+        assert neutral_cwd is not None
+        assert neutral_cwd != os.getcwd()
 
     @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     @patch("models.subprocess.run")
