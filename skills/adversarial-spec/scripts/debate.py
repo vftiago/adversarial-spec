@@ -71,16 +71,13 @@ from models import (  # noqa: E402
 from prompts import EXPORT_TASKS_PROMPT, get_doc_type_name  # noqa: E402
 from providers import (  # noqa: E402
     DEFAULT_CODEX_REASONING,
-    get_bedrock_config,
     get_default_model,
-    handle_bedrock_command,
     list_focus_areas,
     list_personas,
     list_profiles,
     list_providers,
     load_profile,
     save_profile,
-    validate_bedrock_models,
     validate_model_credentials,
 )
 from session import SESSIONS_DIR, SessionState, save_checkpoint  # noqa: E402
@@ -178,16 +175,6 @@ def add_codex_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def add_bedrock_arguments(parser: argparse.ArgumentParser) -> None:
-    """Add Bedrock arguments to parser."""
-    parser.add_argument("--region", help="AWS region for Bedrock (e.g., us-east-1)")
-    parser.add_argument(
-        "bedrock_arg",
-        nargs="?",
-        help="Additional argument for bedrock subcommands (model name or alias target)",
-    )
-
-
 def add_misc_arguments(parser: argparse.ArgumentParser) -> None:
     """Add miscellaneous arguments to parser."""
     parser.add_argument(
@@ -222,14 +209,6 @@ Examples:
   python3 debate.py profiles
   python3 debate.py save-profile myprofile --models gpt-4o,gemini/gemini-2.0-flash --focus security
 
-Bedrock commands:
-  python3 debate.py bedrock status                           # Show Bedrock config
-  python3 debate.py bedrock enable --region us-east-1        # Enable Bedrock mode
-  python3 debate.py bedrock disable                          # Disable Bedrock mode
-  python3 debate.py bedrock add-model claude-3-sonnet        # Add model to available list
-  python3 debate.py bedrock remove-model claude-3-haiku      # Remove model from list
-  python3 debate.py bedrock alias mymodel anthropic.claude-3-sonnet-20240229-v1:0  # Add custom alias
-
 Document types:
   prd   - Product Requirements Document (business/product focus)
   tech  - Technical Specification / Architecture Document (engineering focus)
@@ -249,14 +228,13 @@ Document types:
             "profiles",
             "save-profile",
             "sessions",
-            "bedrock",
         ],
         help="Action to perform",
     )
     parser.add_argument(
         "profile_name",
         nargs="?",
-        help="Profile name (for save-profile action) or bedrock subcommand",
+        help="Profile name (for save-profile action)",
     )
 
     # Add argument groups
@@ -267,7 +245,6 @@ Document types:
     add_profile_arguments(parser)
     add_diff_arguments(parser)
     add_codex_arguments(parser)
-    add_bedrock_arguments(parser)
     add_misc_arguments(parser)
 
     return parser
@@ -319,7 +296,7 @@ def handle_info_command(args: argparse.Namespace) -> bool:
 
 
 def handle_utility_command(args: argparse.Namespace) -> bool:
-    """Handle utility commands (bedrock, save-profile, diff).
+    """Handle utility commands (save-profile, diff).
 
     Args:
         args: Parsed command-line arguments.
@@ -327,11 +304,6 @@ def handle_utility_command(args: argparse.Namespace) -> bool:
     Returns:
         True if command was handled, False otherwise.
     """
-    if args.action == "bedrock":
-        subcommand = args.profile_name or "status"
-        handle_bedrock_command(subcommand, args.bedrock_arg, args.region)
-        return True
-
     if args.action == "save-profile":
         if not args.profile_name:
             print("Error: Profile name required", file=sys.stderr)
@@ -427,75 +399,15 @@ def parse_models(args: argparse.Namespace) -> list[str]:
     return models
 
 
-def setup_bedrock(
-    args: argparse.Namespace, models: list[str]
-) -> tuple[list[str], bool, Optional[str]]:
-    """Configure Bedrock mode and validate models.
-
-    Args:
-        args: Parsed command-line arguments.
-        models: List of model identifiers.
-
-    Returns:
-        Tuple of (validated_models, bedrock_mode, bedrock_region).
-    """
-    bedrock_config = get_bedrock_config()
-    bedrock_mode = bedrock_config.get("enabled", False)
-    bedrock_region = bedrock_config.get("region")
-
-    if not bedrock_mode or args.action not in ("critique", "export-tasks"):
-        return models, bedrock_mode, bedrock_region
-
-    available = bedrock_config.get("available_models", [])
-    if not available:
-        print(
-            "Error: Bedrock mode is enabled but no models are configured.",
-            file=sys.stderr,
-        )
-        print(
-            "Add models with: python3 debate.py bedrock add-model claude-3-sonnet",
-            file=sys.stderr,
-        )
-        print("Or disable Bedrock: python3 debate.py bedrock disable", file=sys.stderr)
-        sys.exit(2)
-
-    valid_models, invalid_models = validate_bedrock_models(models, bedrock_config)
-
-    if invalid_models:
-        print(
-            "Error: The following models are not available in your Bedrock configuration:",
-            file=sys.stderr,
-        )
-        for m in invalid_models:
-            print(f"  - {m}", file=sys.stderr)
-        print(f"\nAvailable models: {', '.join(available)}", file=sys.stderr)
-        print(
-            "Add models with: python3 debate.py bedrock add-model <model>",
-            file=sys.stderr,
-        )
-        print("Or disable Bedrock: python3 debate.py bedrock disable", file=sys.stderr)
-        sys.exit(2)
-
-    print(
-        f"Bedrock mode: routing through AWS Bedrock ({bedrock_region})",
-        file=sys.stderr,
-    )
-    return valid_models, bedrock_mode, bedrock_region
-
-
 def handle_export_tasks(
     args: argparse.Namespace,
     models: list[str],
-    bedrock_mode: bool = False,
-    bedrock_region: Optional[str] = None,
 ) -> None:
     """Handle export-tasks action.
 
     Args:
         args: Parsed command-line arguments.
         models: List of model identifiers.
-        bedrock_mode: Whether Bedrock mode is enabled.
-        bedrock_region: AWS region when Bedrock mode is enabled.
     """
     spec = sys.stdin.read().strip()
     if not spec:
@@ -511,8 +423,6 @@ def handle_export_tasks(
             user_message=prompt,
             codex_reasoning=args.codex_reasoning,
             timeout=args.timeout,
-            bedrock_mode=bedrock_mode,
-            bedrock_region=bedrock_region,
         )
         tasks = extract_tasks(content)
 
@@ -601,8 +511,6 @@ def run_critique(
     models: list[str],
     session_state: Optional[SessionState],
     context: Optional[str],
-    bedrock_mode: bool,
-    bedrock_region: Optional[str],
 ) -> None:
     """Execute the critique workflow and output results.
 
@@ -612,8 +520,6 @@ def run_critique(
         models: List of model identifiers.
         session_state: Optional session state for persistence.
         context: Optional context string.
-        bedrock_mode: Whether Bedrock mode is enabled.
-        bedrock_region: AWS region for Bedrock.
     """
     mode = "pressing for confirmation" if args.press else "critiquing"
     focus_info = f" (focus: {args.focus})" if args.focus else ""
@@ -638,8 +544,6 @@ def run_critique(
         args.codex_reasoning,
         args.codex_search,
         args.timeout,
-        bedrock_mode,
-        bedrock_region,
     )
 
     errors = [r for r in results if r.error]
@@ -746,18 +650,13 @@ def output_results(
                 print(f"Critiqued: {', '.join(disagreed_models)}")
 
 
-def validate_models_before_run(models: list[str], bedrock_mode: bool) -> None:
+def validate_models_before_run(models: list[str]) -> None:
     """
     Validate that models have required credentials before running critique.
 
     Args:
         models: List of model identifiers.
-        bedrock_mode: Whether Bedrock mode is enabled.
     """
-    if bedrock_mode:
-        # Bedrock validation is handled in setup_bedrock
-        return
-
     valid, invalid = validate_model_credentials(models)
 
     if invalid:
@@ -814,19 +713,16 @@ def main() -> None:
     apply_profile(args)
     models = parse_models(args)
     context = load_context_files(args.context) if args.context else None
-    models, bedrock_mode, bedrock_region = setup_bedrock(args, models)
 
     # Validate models have required credentials
-    validate_models_before_run(models, bedrock_mode)
+    validate_models_before_run(models)
 
     if args.action == "export-tasks":
-        handle_export_tasks(args, models, bedrock_mode, bedrock_region)
+        handle_export_tasks(args, models)
         return
 
     spec, session_state, models = load_or_resume_session(args, models)
-    run_critique(
-        args, spec, models, session_state, context, bedrock_mode, bedrock_region
-    )
+    run_critique(args, spec, models, session_state, context)
 
 
 if __name__ == "__main__":

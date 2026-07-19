@@ -398,17 +398,14 @@ def call_model_text(
     temperature: float = 0.3,
     codex_reasoning: str = DEFAULT_CODEX_REASONING,
     timeout: int = 600,
-    bedrock_mode: bool = False,
-    bedrock_region: Optional[str] = None,
 ) -> str:
     """
     Send a single prompt to a model and return its raw text response.
 
-    Routes CLI-transport models (codex/, copilot/) to their
-    dedicated handlers and everything else through litellm (with Bedrock
-    prefixing when enabled), using the same retry policy as critique calls.
-    Used by one-shot actions like export-tasks so they work with every
-    transport that critique supports.
+    Routes CLI-transport models (codex/, copilot/) to their dedicated
+    handlers and everything else through litellm, using the same retry
+    policy as critique calls. Used by one-shot actions like export-tasks
+    so they work with every transport that critique supports.
 
     Raises:
         RuntimeError: If the model fails after all retries.
@@ -433,27 +430,20 @@ def call_model_text(
                     timeout=timeout,
                 )
 
-            actual_model = model
-            if bedrock_mode:
-                if bedrock_region:
-                    os.environ["AWS_REGION"] = bedrock_region
-                if not model.startswith("bedrock/"):
-                    actual_model = f"bedrock/{model}"
-
             messages = []
             if system_prompt:
                 messages.append({"role": "system", "content": system_prompt})
             messages.append({"role": "user", "content": user_message})
 
             completion_kwargs = {
-                "model": actual_model,
+                "model": model,
                 "messages": messages,
                 "max_tokens": 8000,
                 "timeout": timeout,
             }
 
             # O-series models don't support custom temperature
-            if not is_o_series_model(actual_model):
+            if not is_o_series_model(model):
                 completion_kwargs["temperature"] = temperature
 
             response = completion(**completion_kwargs)
@@ -484,18 +474,8 @@ def call_single_model(
     codex_reasoning: str = DEFAULT_CODEX_REASONING,
     codex_search: bool = False,
     timeout: int = 600,
-    bedrock_mode: bool = False,
-    bedrock_region: Optional[str] = None,
 ) -> ModelResponse:
     """Send spec to a single model and return response with retry on failure."""
-    # Handle Bedrock routing
-    actual_model = model
-    if bedrock_mode:
-        if bedrock_region:
-            os.environ["AWS_REGION"] = bedrock_region
-        if not model.startswith("bedrock/"):
-            actual_model = f"bedrock/{model}"
-
     system_prompt = get_system_prompt(doc_type, persona)
     doc_type_name = get_doc_type_name(doc_type)
 
@@ -615,13 +595,12 @@ def call_single_model(
 
     # Standard litellm path for all other providers
     last_error = None
-    display_model = model
 
     for attempt in range(MAX_RETRIES):
         try:
             # Build completion kwargs
             completion_kwargs = {
-                "model": actual_model,
+                "model": model,
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_message},
@@ -631,7 +610,7 @@ def call_single_model(
             }
 
             # O-series models don't support custom temperature
-            if not is_o_series_model(actual_model):
+            if not is_o_series_model(model):
                 completion_kwargs["temperature"] = 0.7
 
             response = completion(**completion_kwargs)
@@ -641,7 +620,7 @@ def call_single_model(
 
             if not agreed and not extracted:
                 print(
-                    f"Warning: {display_model} provided critique but no [SPEC] tags found. Response may be malformed.",
+                    f"Warning: {model} provided critique but no [SPEC] tags found. Response may be malformed.",
                     file=sys.stderr,
                 )
 
@@ -649,7 +628,7 @@ def call_single_model(
             output_tokens = response.usage.completion_tokens if response.usage else 0
 
             return ModelResponse(
-                model=display_model,
+                model=model,
                 response=content,
                 agreed=agreed,
                 spec=extracted,
@@ -658,29 +637,21 @@ def call_single_model(
             )
         except Exception as e:
             last_error = str(e)
-            if bedrock_mode:
-                if "AccessDeniedException" in last_error:
-                    last_error = (
-                        f"Model not enabled in your Bedrock account: {display_model}"
-                    )
-                elif "ValidationException" in last_error:
-                    last_error = f"Invalid Bedrock model ID: {display_model}"
-
             if attempt < MAX_RETRIES - 1:
                 delay = RETRY_BASE_DELAY * (2**attempt)
                 print(
-                    f"Warning: {display_model} failed (attempt {attempt + 1}/{MAX_RETRIES}): {last_error}. Retrying in {delay:.1f}s...",
+                    f"Warning: {model} failed (attempt {attempt + 1}/{MAX_RETRIES}): {last_error}. Retrying in {delay:.1f}s...",
                     file=sys.stderr,
                 )
                 time.sleep(delay)
             else:
                 print(
-                    f"Error: {display_model} failed after {MAX_RETRIES} attempts: {last_error}",
+                    f"Error: {model} failed after {MAX_RETRIES} attempts: {last_error}",
                     file=sys.stderr,
                 )
 
     return ModelResponse(
-        model=display_model, response="", agreed=False, spec=None, error=last_error
+        model=model, response="", agreed=False, spec=None, error=last_error
     )
 
 
@@ -697,8 +668,6 @@ def call_models_parallel(
     codex_reasoning: str = DEFAULT_CODEX_REASONING,
     codex_search: bool = False,
     timeout: int = 600,
-    bedrock_mode: bool = False,
-    bedrock_region: Optional[str] = None,
 ) -> list[ModelResponse]:
     """Call multiple models in parallel and collect responses."""
     results = []
@@ -718,8 +687,6 @@ def call_models_parallel(
                 codex_reasoning,
                 codex_search,
                 timeout,
-                bedrock_mode,
-                bedrock_region,
             ): model
             for model in models
         }

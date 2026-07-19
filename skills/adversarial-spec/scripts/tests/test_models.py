@@ -715,20 +715,6 @@ class TestCallModelText:
         assert messages[0]["role"] == "user"
 
     @patch("models.completion")
-    def test_bedrock_mode_prefixes_model(self, mock_completion):
-        mock_response = Mock()
-        mock_response.choices = [Mock(message=Mock(content="ok"))]
-        mock_completion.return_value = mock_response
-
-        call_model_text(
-            "anthropic.claude-3-sonnet-20240229-v1:0", "prompt", bedrock_mode=True
-        )
-        assert (
-            mock_completion.call_args[1]["model"]
-            == "bedrock/anthropic.claude-3-sonnet-20240229-v1:0"
-        )
-
-    @patch("models.completion")
     def test_o_series_omits_temperature(self, mock_completion):
         mock_response = Mock()
         mock_response.choices = [Mock(message=Mock(content="ok"))]
@@ -866,45 +852,6 @@ class TestCallSingleModel:
         assert result.error is not None
         assert "Persistent failure" in result.error
         assert mock_completion.call_count == MAX_RETRIES
-
-    @patch("models.completion")
-    def test_bedrock_mode_prefixes_model(self, mock_completion):
-        mock_response = Mock()
-        mock_response.choices = [Mock(message=Mock(content="[AGREE]"))]
-        mock_response.usage = Mock(prompt_tokens=10, completion_tokens=5)
-        mock_completion.return_value = mock_response
-
-        call_single_model("claude-3", "spec", 1, "prd", bedrock_mode=True)
-        # Verify bedrock/ prefix was added
-        call_args = mock_completion.call_args
-        assert call_args[1]["model"] == "bedrock/claude-3"
-
-    @patch("models.completion")
-    def test_bedrock_mode_skips_prefix_if_already_present(self, mock_completion):
-        mock_response = Mock()
-        mock_response.choices = [Mock(message=Mock(content="[AGREE]"))]
-        mock_response.usage = Mock(prompt_tokens=10, completion_tokens=5)
-        mock_completion.return_value = mock_response
-
-        call_single_model("bedrock/claude-3", "spec", 1, "prd", bedrock_mode=True)
-        call_args = mock_completion.call_args
-        assert call_args[1]["model"] == "bedrock/claude-3"  # Not bedrock/bedrock/
-
-    @patch("models.completion")
-    @patch("models.time.sleep")
-    def test_bedrock_access_denied_error_message(self, mock_sleep, mock_completion):
-        mock_completion.side_effect = Exception("AccessDeniedException: not authorized")
-
-        result = call_single_model("claude-3", "spec", 1, "prd", bedrock_mode=True)
-        assert "not enabled" in result.error
-
-    @patch("models.completion")
-    @patch("models.time.sleep")
-    def test_bedrock_validation_error_message(self, mock_sleep, mock_completion):
-        mock_completion.side_effect = Exception("ValidationException: bad model")
-
-        result = call_single_model("claude-3", "spec", 1, "prd", bedrock_mode=True)
-        assert "Invalid Bedrock model" in result.error
 
     @patch("models.completion")
     def test_uses_press_template_when_press_true(self, mock_completion):
@@ -1103,8 +1050,6 @@ class TestCallModelsParallel:
             codex_reasoning="high",
             codex_search=True,
             timeout=300,
-            bedrock_mode=True,
-            bedrock_region="us-west-2",
         )
 
         call_args = mock_single.call_args

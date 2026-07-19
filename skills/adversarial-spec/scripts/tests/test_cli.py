@@ -255,45 +255,6 @@ class TestCLICritique:
                         assert call_args[8] is True  # preserve_intent
 
 
-class TestCLIBedrock:
-    def test_bedrock_status_not_configured(self):
-        """Test bedrock status when not configured."""
-        import debate
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            config_path = Path(tmpdir) / "config.json"
-
-            with patch("providers.GLOBAL_CONFIG_PATH", config_path):
-                with patch("sys.argv", ["debate.py", "bedrock", "status"]):
-                    with patch("sys.stdout", new_callable=StringIO) as mock_stdout:
-                        debate.main()
-                        output = mock_stdout.getvalue()
-                        assert "Not configured" in output
-
-    def test_bedrock_enable(self):
-        """Test enabling bedrock mode."""
-        import debate
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            config_path = Path(tmpdir) / "adversarial-spec" / "config.json"
-
-            with patch("providers.GLOBAL_CONFIG_PATH", config_path):
-                with patch(
-                    "sys.argv",
-                    ["debate.py", "bedrock", "enable", "--region", "us-east-1"],
-                ):
-                    with patch("sys.stdout", new_callable=StringIO) as mock_stdout:
-                        debate.main()
-                        output = mock_stdout.getvalue()
-                        assert "enabled" in output.lower()
-
-                        # Verify config was written
-                        assert config_path.exists()
-                        data = json.loads(config_path.read_text())
-                        assert data["bedrock"]["enabled"] is True
-                        assert data["bedrock"]["region"] == "us-east-1"
-
-
 class TestCreateParser:
     def test_creates_parser_with_all_actions(self):
         """Test that parser includes all expected actions."""
@@ -627,31 +588,6 @@ class TestApplyProfileAllFields:
                 assert args.preserve_intent is True
 
 
-class TestSetupBedrock:
-    """Tests for setup_bedrock function.
-
-    Mutation targets:
-    - bedrock mode detection
-    - model validation
-    """
-
-    def test_returns_original_models_when_not_bedrock(self):
-        import debate
-
-        parser = debate.create_parser()
-        args = parser.parse_args(["critique", "--models", "gpt-4o"])
-        models = ["gpt-4o"]
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            config_path = Path(tmpdir) / "config.json"
-
-            with patch("providers.GLOBAL_CONFIG_PATH", config_path):
-                new_models, bedrock_mode, region = debate.setup_bedrock(args, models)
-                assert new_models == ["gpt-4o"]
-                assert bedrock_mode is False
-                assert region is None
-
-
 class TestExportTasksDispatch:
     """export-tasks must route through the shared transport dispatch, so CLI
     models (codex/, copilot/) work the same as in critique."""
@@ -668,20 +604,15 @@ class TestExportTasksDispatch:
             "prd",
             "--json",
         ]
-        with tempfile.TemporaryDirectory() as tmpdir:
-            config_path = Path(tmpdir) / "config.json"
-            with patch("providers.GLOBAL_CONFIG_PATH", config_path):
-                with patch("sys.argv", argv):
-                    with patch("sys.stdin", StringIO("# Spec")):
-                        with patch(
-                            "debate.call_model_text",
-                            return_value="[TASK]\ntitle: Do the thing\n[/TASK]",
-                        ) as mock_call:
-                            with patch(
-                                "sys.stdout", new_callable=StringIO
-                            ) as mock_stdout:
-                                debate.main()
-                            return mock_call, mock_stdout.getvalue()
+        with patch("sys.argv", argv):
+            with patch("sys.stdin", StringIO("# Spec")):
+                with patch(
+                    "debate.call_model_text",
+                    return_value="[TASK]\ntitle: Do the thing\n[/TASK]",
+                ) as mock_call:
+                    with patch("sys.stdout", new_callable=StringIO) as mock_stdout:
+                        debate.main()
+                    return mock_call, mock_stdout.getvalue()
 
     def test_copilot_model_dispatches(self):
         with patch("providers.COPILOT_AVAILABLE", True):

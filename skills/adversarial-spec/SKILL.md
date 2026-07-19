@@ -23,7 +23,7 @@ The command examples below use `"$DEBATE_PY"`. Shell state does not persist betw
 ## Requirements
 
 - Python 3.10+ with `litellm` package installed
-- API key for at least one provider (set via environment variable), OR AWS Bedrock configured, OR CLI tools (codex, copilot) installed
+- API key for at least one provider (set via environment variable), OR CLI tools (codex, copilot) installed
 
 **IMPORTANT: Do NOT install the `llm` package (Simon Willison's tool).** This skill uses `litellm` for API providers and dedicated CLI tools (`codex`, `copilot`) for subscription-based models. Installing `llm` is unnecessary and may cause confusion.
 
@@ -80,61 +80,6 @@ This conflict occurs when:
    ```
 
 The adversarial-spec plugin works with either authentication method. Choose whichever fits your workflow.
-
-## AWS Bedrock Support
-
-For enterprise users who need to route all model calls through AWS Bedrock (e.g., for security compliance or inference gateway requirements), the plugin supports Bedrock as an alternative to direct API keys.
-
-**When Bedrock mode is enabled, ALL model calls route through Bedrock** - no direct API calls are made.
-
-### Bedrock Setup
-
-To enable Bedrock mode, use these CLI commands (the host agent can invoke these when the user requests Bedrock setup):
-
-```bash
-# Enable Bedrock mode with a region
-python3 "$DEBATE_PY" bedrock enable --region us-east-1
-
-# Add models that are enabled in your Bedrock account
-python3 "$DEBATE_PY" bedrock add-model claude-3-sonnet
-python3 "$DEBATE_PY" bedrock add-model claude-3-haiku
-
-# Check current configuration
-python3 "$DEBATE_PY" bedrock status
-
-# Disable Bedrock mode (revert to direct API keys)
-python3 "$DEBATE_PY" bedrock disable
-```
-
-### Bedrock Model Names
-
-Users can specify models using friendly names (e.g., `claude-3-sonnet`), which are automatically mapped to Bedrock model IDs. Built-in mappings include:
-
-- `claude-3-sonnet`, `claude-3-haiku`, `claude-3-opus`, `claude-3.5-sonnet`
-- `llama-3-8b`, `llama-3-70b`, `llama-3.1-70b`, `llama-3.1-405b`
-- `mistral-7b`, `mistral-large`, `mixtral-8x7b`
-- `cohere-command`, `cohere-command-r`, `cohere-command-r-plus`
-
-Run `python3 "$DEBATE_PY" bedrock list-models` to see all mappings.
-
-### Bedrock Configuration Location
-
-Configuration is stored at `~/.claude/adversarial-spec/config.json`:
-
-```json
-{
-  "bedrock": {
-    "enabled": true,
-    "region": "us-east-1",
-    "available_models": ["claude-3-sonnet", "claude-3-haiku"],
-    "custom_aliases": {}
-  }
-}
-```
-
-### Bedrock Error Handling
-
-If a Bedrock model fails (e.g., not enabled in your account), the debate continues with the remaining models. Clear error messages indicate which models failed and why.
 
 ## Document Types
 

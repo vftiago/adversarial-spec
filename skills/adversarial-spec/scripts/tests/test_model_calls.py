@@ -158,23 +158,6 @@ class TestCallSingleModel:
         user_message = messages[1]["content"]
         assert "confirm your agreement" in user_message
 
-    @patch("models.completion")
-    def test_bedrock_mode_adds_prefix(self, mock_completion):
-        mock_completion.return_value = MockResponse("[AGREE]\n[SPEC]\n# Spec\n[/SPEC]")
-
-        call_single_model(
-            model="anthropic.claude-3-sonnet",
-            spec="# Spec",
-            round_num=1,
-            doc_type="tech",
-            bedrock_mode=True,
-            bedrock_region="us-east-1",
-        )
-
-        call_args = mock_completion.call_args
-        # Model should have bedrock/ prefix
-        assert call_args.kwargs["model"] == "bedrock/anthropic.claude-3-sonnet"
-
 
 class TestCallModelsParallel:
     @patch("models.completion")

@@ -1,4 +1,4 @@
-"""Provider configuration, Bedrock support, and profile management."""
+"""Provider configuration and profile management."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from typing import Optional
 from prompts import FOCUS_AREAS, PERSONAS
 
 PROFILES_DIR = Path.home() / ".config" / "adversarial-spec" / "profiles"
-GLOBAL_CONFIG_PATH = Path.home() / ".claude" / "adversarial-spec" / "config.json"
 
 # Check if Codex CLI is available
 CODEX_AVAILABLE = shutil.which("codex") is not None
@@ -22,137 +21,6 @@ COPILOT_AVAILABLE = shutil.which("copilot") is not None
 
 # Default reasoning effort for Codex CLI (minimal, low, medium, high, xhigh)
 DEFAULT_CODEX_REASONING = "xhigh"
-
-# Bedrock model mapping: friendly names -> Bedrock model IDs
-BEDROCK_MODEL_MAP = {
-    # Anthropic Claude models
-    "claude-3-sonnet": "anthropic.claude-3-sonnet-20240229-v1:0",
-    "claude-3-haiku": "anthropic.claude-3-haiku-20240307-v1:0",
-    "claude-3-opus": "anthropic.claude-3-opus-20240229-v1:0",
-    "claude-3.5-sonnet": "anthropic.claude-3-5-sonnet-20240620-v1:0",
-    "claude-3.5-sonnet-v2": "anthropic.claude-3-5-sonnet-20241022-v2:0",
-    "claude-3.5-haiku": "anthropic.claude-3-5-haiku-20241022-v1:0",
-    # Meta Llama models
-    "llama-3-8b": "meta.llama3-8b-instruct-v1:0",
-    "llama-3-70b": "meta.llama3-70b-instruct-v1:0",
-    "llama-3.1-8b": "meta.llama3-1-8b-instruct-v1:0",
-    "llama-3.1-70b": "meta.llama3-1-70b-instruct-v1:0",
-    "llama-3.1-405b": "meta.llama3-1-405b-instruct-v1:0",
-    # Mistral models
-    "mistral-7b": "mistral.mistral-7b-instruct-v0:2",
-    "mistral-large": "mistral.mistral-large-2402-v1:0",
-    "mixtral-8x7b": "mistral.mixtral-8x7b-instruct-v0:1",
-    # Amazon Titan models
-    "titan-text-express": "amazon.titan-text-express-v1",
-    "titan-text-lite": "amazon.titan-text-lite-v1",
-    # Cohere models
-    "cohere-command": "cohere.command-text-v14",
-    "cohere-command-light": "cohere.command-light-text-v14",
-    "cohere-command-r": "cohere.command-r-v1:0",
-    "cohere-command-r-plus": "cohere.command-r-plus-v1:0",
-    # AI21 models
-    "ai21-jamba": "ai21.jamba-instruct-v1:0",
-}
-
-
-def load_global_config() -> dict:
-    """Load global config from ~/.claude/adversarial-spec/config.json."""
-    if not GLOBAL_CONFIG_PATH.exists():
-        return {}
-    try:
-        return json.loads(GLOBAL_CONFIG_PATH.read_text())
-    except json.JSONDecodeError as e:
-        print(f"Warning: Invalid JSON in global config: {e}", file=sys.stderr)
-        return {}
-
-
-def save_global_config(config: dict):
-    """Save global config to ~/.claude/adversarial-spec/config.json."""
-    GLOBAL_CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    GLOBAL_CONFIG_PATH.write_text(json.dumps(config, indent=2))
-
-
-def is_bedrock_enabled() -> bool:
-    """Check if Bedrock mode is enabled in global config."""
-    config = load_global_config()
-    return config.get("bedrock", {}).get("enabled", False)
-
-
-def get_bedrock_config() -> dict:
-    """Get Bedrock configuration from global config."""
-    config = load_global_config()
-    return config.get("bedrock", {})
-
-
-def resolve_bedrock_model(
-    friendly_name: str, config: Optional[dict] = None
-) -> Optional[str]:
-    """
-    Resolve a friendly model name to a Bedrock model ID.
-
-    Checks in order:
-    1. If already a full Bedrock ID (contains '.'), return as-is
-    2. Built-in BEDROCK_MODEL_MAP
-    3. Custom aliases in config
-
-    Returns None if not found.
-    """
-    # If it looks like a full Bedrock ID, return as-is
-    if "." in friendly_name and not friendly_name.startswith("bedrock/"):
-        return friendly_name
-
-    # Check built-in map
-    if friendly_name in BEDROCK_MODEL_MAP:
-        return BEDROCK_MODEL_MAP[friendly_name]
-
-    # Check custom aliases in config
-    if config is None:
-        config = get_bedrock_config()
-    custom_aliases = config.get("custom_aliases", {})
-    if friendly_name in custom_aliases:
-        return custom_aliases[friendly_name]
-
-    return None
-
-
-def validate_bedrock_models(
-    models: list[str], config: Optional[dict] = None
-) -> tuple[list[str], list[str]]:
-    """
-    Validate that requested models are available in Bedrock config.
-
-    Returns (valid_models, invalid_models) where valid_models are resolved to Bedrock IDs.
-    """
-    if config is None:
-        config = get_bedrock_config()
-
-    available = config.get("available_models", [])
-    valid = []
-    invalid = []
-
-    for model in models:
-        # Check if model is in available list (by friendly name or full ID)
-        if model in available:
-            resolved = resolve_bedrock_model(model, config)
-            if resolved:
-                valid.append(resolved)
-            else:
-                invalid.append(model)
-        else:
-            # Also check if it's a full Bedrock ID that matches an available friendly name
-            resolved = resolve_bedrock_model(model, config)
-            if resolved:
-                # Check if the friendly name version is available
-                for avail in available:
-                    if resolve_bedrock_model(avail, config) == resolved:
-                        valid.append(resolved)
-                        break
-                else:
-                    invalid.append(model)
-            else:
-                invalid.append(model)
-
-    return valid, invalid
 
 
 def load_profile(profile_name: str) -> dict:
@@ -216,33 +84,6 @@ def list_profiles():
 
 def list_providers():
     """List all supported providers and their API key status."""
-    # Show Bedrock status first if configured
-    bedrock_config = get_bedrock_config()
-    if bedrock_config.get("enabled"):
-        print("AWS Bedrock (Active):\n")
-        print("  Status:  ENABLED - All models route through Bedrock")
-        print(f"  Region:  {bedrock_config.get('region', 'not set')}")
-        available = bedrock_config.get("available_models", [])
-        print(
-            f"  Models:  {', '.join(available) if available else '(none configured)'}"
-        )
-
-        # Check AWS credentials
-        aws_creds = bool(
-            os.environ.get("AWS_ACCESS_KEY_ID")
-            or os.environ.get("AWS_PROFILE")
-            or os.environ.get("AWS_ROLE_ARN")
-        )
-        print(f"  AWS Credentials: {'[available]' if aws_creds else '[not detected]'}")
-        print()
-        print(
-            "  Run 'python3 debate.py bedrock status' for full Bedrock configuration."
-        )
-        print(
-            "  Run 'python3 debate.py bedrock disable' to use direct API keys instead.\n"
-        )
-        print("-" * 60 + "\n")
-
     # (display name, env var to check, model syntax) — the env var mapping is
     # what the status display checks; the syntax shows the prefix format only,
     # any model ID the provider offers works.
@@ -259,10 +100,7 @@ def list_providers():
         ("Zhipu", "ZHIPUAI_API_KEY", "zhipu/<model>"),
     ]
 
-    if bedrock_config.get("enabled"):
-        print("Direct API Providers (inactive while Bedrock is enabled):\n")
-    else:
-        print("Supported providers:\n")
+    print("Supported providers:\n")
 
     for name, key, syntax in providers:
         status = "[set]" if os.environ.get(key) else "[not set]"
@@ -290,14 +128,6 @@ def list_providers():
     )
     print("             Install: npm install -g @github/copilot && copilot login")
     print()
-
-    # Show Bedrock option if not enabled
-    if not bedrock_config.get("enabled"):
-        print("AWS Bedrock:\n")
-        print(
-            "  Not configured. Enable with: python3 debate.py bedrock enable --region us-east-1"
-        )
-        print()
 
 
 def list_focus_areas():
@@ -362,19 +192,9 @@ def get_default_model() -> Optional[str]:
     """
     Get a default model based on available API keys.
 
-    Checks Bedrock first, then API keys in priority order.
-
     Returns:
         Model name string, or None if no API keys are configured.
     """
-    # Check Bedrock first
-    bedrock_config = get_bedrock_config()
-    if bedrock_config.get("enabled"):
-        available_models = bedrock_config.get("available_models", [])
-        if available_models:
-            return available_models[0]
-
-    # Check API keys
     available = get_available_providers()
     if available:
         return available[0][2]  # Return default model from first available provider
@@ -392,12 +212,6 @@ def validate_model_credentials(models: list[str]) -> tuple[list[str], list[str]]
     Returns:
         Tuple of (valid_models, invalid_models) where invalid_models lack credentials.
     """
-    bedrock_config = get_bedrock_config()
-
-    # If Bedrock is enabled, validate against Bedrock models
-    if bedrock_config.get("enabled"):
-        return validate_bedrock_models(models, bedrock_config)
-
     valid = []
     invalid = []
 
@@ -451,173 +265,3 @@ def validate_model_credentials(models: list[str]) -> tuple[list[str], list[str]]
             invalid.append(model)
 
     return valid, invalid
-
-
-def handle_bedrock_command(subcommand: str, arg: Optional[str], region: Optional[str]):
-    """Handle bedrock subcommands: status, enable, disable, add-model, remove-model, alias."""
-    config = load_global_config()
-    bedrock = config.get("bedrock", {})
-
-    if subcommand == "status":
-        print("Bedrock Configuration:\n")
-        if not bedrock:
-            print("  Status: Not configured")
-            print(f"\n  Config path: {GLOBAL_CONFIG_PATH}")
-            print("\n  To enable: python3 debate.py bedrock enable --region us-east-1")
-            return
-
-        enabled = bedrock.get("enabled", False)
-        print(f"  Status: {'Enabled' if enabled else 'Disabled'}")
-        print(f"  Region: {bedrock.get('region', 'not set')}")
-        print(f"  Config path: {GLOBAL_CONFIG_PATH}")
-
-        available = bedrock.get("available_models", [])
-        print(f"\n  Available models ({len(available)}):")
-        if available:
-            for model in available:
-                resolved = resolve_bedrock_model(model, bedrock)
-                if resolved and resolved != model:
-                    print(f"    - {model} -> {resolved}")
-                else:
-                    print(f"    - {model}")
-        else:
-            print("    (none configured)")
-            print(
-                "\n    Add models with: python3 debate.py bedrock add-model claude-3-sonnet"
-            )
-
-        aliases = bedrock.get("custom_aliases", {})
-        if aliases:
-            print(f"\n  Custom aliases ({len(aliases)}):")
-            for alias, target in aliases.items():
-                print(f"    - {alias} -> {target}")
-
-        # Show available friendly names
-        print(f"\n  Built-in model mappings ({len(BEDROCK_MODEL_MAP)}):")
-        for name in sorted(BEDROCK_MODEL_MAP.keys())[:5]:
-            print(f"    - {name}")
-        if len(BEDROCK_MODEL_MAP) > 5:
-            print(f"    ... and {len(BEDROCK_MODEL_MAP) - 5} more")
-
-    elif subcommand == "enable":
-        if not region:
-            print("Error: --region is required for 'bedrock enable'", file=sys.stderr)
-            print(
-                "Example: python3 debate.py bedrock enable --region us-east-1",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-
-        bedrock["enabled"] = True
-        bedrock["region"] = region
-        if "available_models" not in bedrock:
-            bedrock["available_models"] = []
-        if "custom_aliases" not in bedrock:
-            bedrock["custom_aliases"] = {}
-
-        config["bedrock"] = bedrock
-        save_global_config(config)
-        print(f"Bedrock mode enabled (region: {region})")
-        print(f"Config saved to: {GLOBAL_CONFIG_PATH}")
-
-        if not bedrock.get("available_models"):
-            print(
-                "\nNext: Add models with: python3 debate.py bedrock add-model claude-3-sonnet"
-            )
-
-    elif subcommand == "disable":
-        bedrock["enabled"] = False
-        config["bedrock"] = bedrock
-        save_global_config(config)
-        print("Bedrock mode disabled")
-
-    elif subcommand == "add-model":
-        if not arg:
-            print("Error: Model name required for 'bedrock add-model'", file=sys.stderr)
-            print(
-                "Example: python3 debate.py bedrock add-model claude-3-sonnet",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-
-        # Validate model name
-        resolved = resolve_bedrock_model(arg, bedrock)
-        if not resolved:
-            print(
-                f"Warning: '{arg}' is not a known Bedrock model. Adding anyway.",
-                file=sys.stderr,
-            )
-            print(
-                "Use 'python3 debate.py bedrock alias' to map it to a Bedrock model ID.",
-                file=sys.stderr,
-            )
-
-        available = bedrock.get("available_models", [])
-        if arg in available:
-            print(f"Model '{arg}' is already in the available list")
-            return
-
-        available.append(arg)
-        bedrock["available_models"] = available
-        config["bedrock"] = bedrock
-        save_global_config(config)
-
-        if resolved:
-            print(f"Added model: {arg} -> {resolved}")
-        else:
-            print(f"Added model: {arg}")
-
-    elif subcommand == "remove-model":
-        if not arg:
-            print(
-                "Error: Model name required for 'bedrock remove-model'", file=sys.stderr
-            )
-            sys.exit(1)
-
-        available = bedrock.get("available_models", [])
-        if arg not in available:
-            print(f"Model '{arg}' is not in the available list", file=sys.stderr)
-            sys.exit(1)
-
-        available.remove(arg)
-        bedrock["available_models"] = available
-        config["bedrock"] = bedrock
-        save_global_config(config)
-        print(f"Removed model: {arg}")
-
-    elif subcommand == "alias":
-        if not arg:
-            print(
-                "Error: Alias name and target required for 'bedrock alias'",
-                file=sys.stderr,
-            )
-            print(
-                "Example: python3 debate.py bedrock alias mymodel anthropic.claude-3-sonnet-20240229-v1:0",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-
-        print(
-            "Error: 'bedrock alias' requires two arguments: alias_name and model_id",
-            file=sys.stderr,
-        )
-        print(
-            "Example: python3 debate.py bedrock alias mymodel anthropic.claude-3-sonnet-20240229-v1:0",
-            file=sys.stderr,
-        )
-        print("\nAlternatively, edit the config file directly:", file=sys.stderr)
-        print(f"  {GLOBAL_CONFIG_PATH}", file=sys.stderr)
-        sys.exit(1)
-
-    elif subcommand == "list-models":
-        print("Built-in Bedrock model mappings:\n")
-        for name, bedrock_id in sorted(BEDROCK_MODEL_MAP.items()):
-            print(f"  {name:25} -> {bedrock_id}")
-
-    else:
-        print(f"Unknown bedrock subcommand: {subcommand}", file=sys.stderr)
-        print(
-            "Available subcommands: status, enable, disable, add-model, remove-model, alias, list-models",
-            file=sys.stderr,
-        )
-        sys.exit(1)
