@@ -654,7 +654,7 @@ class TestSetupBedrock:
 
 class TestExportTasksDispatch:
     """export-tasks must route through the shared transport dispatch, so CLI
-    models (codex/, gemini-cli/, copilot/) work the same as in critique."""
+    models (codex/, copilot/) work the same as in critique."""
 
     def _run_export_tasks(self, model):
         import debate

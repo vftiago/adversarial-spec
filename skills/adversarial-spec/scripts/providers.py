@@ -17,9 +17,6 @@ GLOBAL_CONFIG_PATH = Path.home() / ".claude" / "adversarial-spec" / "config.json
 # Check if Codex CLI is available
 CODEX_AVAILABLE = shutil.which("codex") is not None
 
-# Check if Gemini CLI is available
-GEMINI_CLI_AVAILABLE = shutil.which("gemini") is not None
-
 # Check if Copilot CLI is available
 COPILOT_AVAILABLE = shutil.which("copilot") is not None
 
@@ -290,15 +287,6 @@ def list_providers():
     print("             Install: npm install -g @openai/codex && codex login")
     print()
 
-    # Gemini CLI (uses Google account, not API key)
-    gemini_cli_status = "[installed]" if GEMINI_CLI_AVAILABLE else "[not installed]"
-    print(f"  {'Gemini CLI':12} {'(Google account)':24} {gemini_cli_status}")
-    print(
-        "             Example models: gemini-cli/gemini-3-pro-preview, gemini-cli/gemini-3-flash-preview"
-    )
-    print("             Install: npm install -g @google/gemini-cli && gemini auth")
-    print()
-
     # Copilot CLI (uses GitHub Copilot subscription, not API key)
     copilot_status = "[installed]" if COPILOT_AVAILABLE else "[not installed]"
     print(f"  {'Copilot CLI':12} {'(Copilot subscription)':24} {copilot_status}")
@@ -368,10 +356,6 @@ def get_available_providers() -> list[tuple[str, Optional[str], str]]:
     if CODEX_AVAILABLE:
         available.append(("Codex CLI", None, "codex/gpt-5.5"))
 
-    # Add Gemini CLI if available
-    if GEMINI_CLI_AVAILABLE:
-        available.append(("Gemini CLI", None, "gemini-cli/gemini-3-pro-preview"))
-
     # Add Copilot CLI if available
     if COPILOT_AVAILABLE:
         available.append(("Copilot CLI", None, "copilot/auto"))
@@ -433,7 +417,6 @@ def validate_model_credentials(models: list[str]) -> tuple[list[str], list[str]]
         "deepseek/": "DEEPSEEK_API_KEY",
         "zhipu/": "ZHIPUAI_API_KEY",
         "codex/": None,  # Uses ChatGPT subscription, not API key
-        "gemini-cli/": None,  # Uses Google account, not API key
         "copilot/": None,  # Uses GitHub Copilot subscription, not API key
     }
 
@@ -441,14 +424,6 @@ def validate_model_credentials(models: list[str]) -> tuple[list[str], list[str]]
         # Check if it's a Codex model
         if model.startswith("codex/"):
             if CODEX_AVAILABLE:
-                valid.append(model)
-            else:
-                invalid.append(model)
-            continue
-
-        # Check if it's a Gemini CLI model
-        if model.startswith("gemini-cli/"):
-            if GEMINI_CLI_AVAILABLE:
                 valid.append(model)
             else:
                 invalid.append(model)

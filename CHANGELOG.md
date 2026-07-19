@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - Telegram integration: `telegram_bot.py`, the `send-final` action, and the `--telegram`, `--poll-timeout`, and `--rounds` flags, along with related tests and documentation
 - Cost calculation: the hardcoded `MODEL_COSTS` pricing table, `CostTracker`, the `--show-cost` flag, and `cost` fields in output, along with related tests and documentation. Token counts are still reported where the transport returns real ones (API usage fields, Codex JSONL); the character-count estimates for Gemini CLI are gone
+- Gemini CLI support: the `gemini-cli/` adapter, routing, availability checks, and docs, along with related tests. Google discontinued Gemini Code Assist for individuals, so gemini-cli headless auth fails with `IneligibleTierError`. The API-key path (`gemini/` via `GEMINI_API_KEY`) is unaffected
 
 ### Fixed
 

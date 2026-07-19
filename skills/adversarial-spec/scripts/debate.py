@@ -810,11 +810,6 @@ def validate_models_before_run(models: list[str], bedrock_mode: bool) -> None:
                     f"  - {model} (requires Codex CLI: npm install -g @openai/codex && codex login)",
                     file=sys.stderr,
                 )
-            elif model.startswith("gemini-cli/"):
-                print(
-                    f"  - {model} (requires Gemini CLI: npm install -g @google/gemini-cli && gemini auth)",
-                    file=sys.stderr,
-                )
             elif model.startswith("copilot/"):
                 print(
                     f"  - {model} (requires Copilot CLI: npm install -g @github/copilot && copilot login)",

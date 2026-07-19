@@ -39,7 +39,6 @@ from providers import (
     CODEX_AVAILABLE,
     COPILOT_AVAILABLE,
     DEFAULT_CODEX_REASONING,
-    GEMINI_CLI_AVAILABLE,
 )
 
 MAX_RETRIES = 3
@@ -320,84 +319,6 @@ USER REQUEST:
         raise RuntimeError("Codex CLI not found in PATH")
 
 
-def call_gemini_cli_model(
-    system_prompt: str,
-    user_message: str,
-    model: str,
-    timeout: int = 600,
-) -> str:
-    """
-    Call Gemini CLI for model inference using Google account authentication.
-
-    Args:
-        system_prompt: System instructions for the model
-        user_message: User prompt to send
-        model: Model name (e.g., "gemini-cli/gemini-3-pro-preview" -> uses "gemini-3-pro-preview")
-        timeout: Timeout in seconds (default 10 minutes)
-
-    Returns:
-        Response text. Gemini CLI doesn't report token usage.
-
-    Raises:
-        RuntimeError: If Gemini CLI is not available or fails
-    """
-    if not GEMINI_CLI_AVAILABLE:
-        raise RuntimeError(
-            "Gemini CLI not found. Install with: npm install -g @google/gemini-cli"
-        )
-
-    # Extract actual model name from "gemini-cli/model" format
-    actual_model = model.split("/", 1)[1] if "/" in model else model
-
-    # Combine system prompt and user message
-    full_prompt = f"""SYSTEM INSTRUCTIONS:
-{system_prompt}
-
-USER REQUEST:
-{user_message}"""
-
-    try:
-        # Use gemini CLI with the prompt passed via stdin and -p flag
-        cmd = [
-            "gemini",
-            "-m",
-            actual_model,
-            "-y",
-        ]  # -y for auto-approve (no tool calls expected)
-
-        result = subprocess.run(
-            cmd, input=full_prompt, capture_output=True, text=True, timeout=timeout
-        )
-
-        if result.returncode != 0:
-            error_msg = (
-                result.stderr.strip()
-                or f"Gemini CLI exited with code {result.returncode}"
-            )
-            raise RuntimeError(f"Gemini CLI failed: {error_msg}")
-
-        response_text = result.stdout.strip()
-
-        # Filter out noise lines from gemini CLI output
-        lines = response_text.split("\n")
-        filtered_lines = []
-        skip_prefixes = ("Loaded cached", "Server ", "Loading extension")
-        for line in lines:
-            if not any(line.startswith(prefix) for prefix in skip_prefixes):
-                filtered_lines.append(line)
-        response_text = "\n".join(filtered_lines).strip()
-
-        if not response_text:
-            raise RuntimeError("No response from Gemini CLI")
-
-        return response_text
-
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f"Gemini CLI timed out after {timeout}s")
-    except FileNotFoundError:
-        raise RuntimeError("Gemini CLI not found in PATH")
-
-
 def call_copilot_cli_model(
     system_prompt: str,
     user_message: str,
@@ -482,7 +403,7 @@ def call_model_text(
     """
     Send a single prompt to a model and return its raw text response.
 
-    Routes CLI-transport models (codex/, gemini-cli/, copilot/) to their
+    Routes CLI-transport models (codex/, copilot/) to their
     dedicated handlers and everything else through litellm (with Bedrock
     prefixing when enabled), using the same retry policy as critique calls.
     Used by one-shot actions like export-tasks so they work with every
@@ -503,13 +424,6 @@ def call_model_text(
                     timeout=timeout,
                 )
                 return content
-            if model.startswith("gemini-cli/"):
-                return call_gemini_cli_model(
-                    system_prompt=system_prompt,
-                    user_message=user_message,
-                    model=model,
-                    timeout=timeout,
-                )
             if model.startswith("copilot/"):
                 return call_copilot_cli_model(
                     system_prompt=system_prompt,
@@ -659,51 +573,6 @@ def call_single_model(
         for attempt in range(MAX_RETRIES):
             try:
                 content = call_copilot_cli_model(
-                    system_prompt=system_prompt,
-                    user_message=user_message,
-                    model=model,
-                    timeout=timeout,
-                )
-                agreed = "[AGREE]" in content
-                extracted = extract_spec(content)
-
-                if not agreed and not extracted:
-                    print(
-                        f"Warning: {model} provided critique but no [SPEC] tags found. Response may be malformed.",
-                        file=sys.stderr,
-                    )
-
-                return ModelResponse(
-                    model=model,
-                    response=content,
-                    agreed=agreed,
-                    spec=extracted,
-                )
-            except Exception as e:
-                last_error = str(e)
-                if attempt < MAX_RETRIES - 1:
-                    delay = RETRY_BASE_DELAY * (2**attempt)
-                    print(
-                        f"Warning: {model} failed (attempt {attempt + 1}/{MAX_RETRIES}): {last_error}. Retrying in {delay:.1f}s...",
-                        file=sys.stderr,
-                    )
-                    time.sleep(delay)
-                else:
-                    print(
-                        f"Error: {model} failed after {MAX_RETRIES} attempts: {last_error}",
-                        file=sys.stderr,
-                    )
-
-        return ModelResponse(
-            model=model, response="", agreed=False, spec=None, error=last_error
-        )
-
-    # Route Gemini CLI models to dedicated handler
-    if model.startswith("gemini-cli/"):
-        last_error = None
-        for attempt in range(MAX_RETRIES):
-            try:
-                content = call_gemini_cli_model(
                     system_prompt=system_prompt,
                     user_message=user_message,
                     model=model,

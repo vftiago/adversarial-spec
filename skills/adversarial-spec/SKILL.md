@@ -23,9 +23,9 @@ The command examples below use `"$DEBATE_PY"`. Shell state does not persist betw
 ## Requirements
 
 - Python 3.10+ with `litellm` package installed
-- API key for at least one provider (set via environment variable), OR AWS Bedrock configured, OR CLI tools (codex, gemini, copilot) installed
+- API key for at least one provider (set via environment variable), OR AWS Bedrock configured, OR CLI tools (codex, copilot) installed
 
-**IMPORTANT: Do NOT install the `llm` package (Simon Willison's tool).** This skill uses `litellm` for API providers and dedicated CLI tools (`codex`, `gemini`, `copilot`) for subscription-based models. Installing `llm` is unnecessary and may cause confusion.
+**IMPORTANT: Do NOT install the `llm` package (Simon Willison's tool).** This skill uses `litellm` for API providers and dedicated CLI tools (`codex`, `copilot`) for subscription-based models. Installing `llm` is unnecessary and may cause confusion.
 
 ## Supported Providers
 
@@ -41,7 +41,6 @@ The command examples below use `"$DEBATE_PY"`. Shell state does not persist betw
 | Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/deepseek-chat`                    |
 | Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/glm-4`, `zhipu/glm-4-plus`           |
 | Codex CLI  | (ChatGPT subscription) | `codex/gpt-5.5`, or any `/model` picker entry |
-| Gemini CLI | (Google account)       | `gemini-cli/gemini-3-pro-preview`, `gemini-cli/gemini-3-flash-preview` |
 | Copilot CLI | (Copilot subscription) | `copilot/auto`, `copilot/gpt-5.6-terra` |
 
 **Codex CLI Setup:**
@@ -49,11 +48,6 @@ The command examples below use `"$DEBATE_PY"`. Shell state does not persist betw
 - Models: any entry from the interactive `/model` picker (e.g. `gpt-5.5`); the name is passed through to `codex --model`, and invalid names fail fast
 - Reasoning effort: `--codex-reasoning` (minimal, low, medium, high, xhigh)
 - Web search: `--codex-search` (enables web search for current information)
-
-**Gemini CLI Setup:**
-- Install: `npm install -g @google/gemini-cli && gemini auth`
-- Models: `gemini-3-pro-preview`, `gemini-3-flash-preview`
-- No API key needed - uses Google account authentication
 
 **Copilot CLI Setup:**
 - Install: `npm install -g @github/copilot && copilot login`
@@ -365,10 +359,6 @@ Then present available models to the user as a multi-select question (use your h
 
 **If Codex CLI is installed, include:**
 - `codex/gpt-5.5` - OpenAI via Codex CLI (any model from the codex `/model` picker works; the name is passed through to `codex --model`)
-
-**If Gemini CLI is installed, include:**
-- `gemini-cli/gemini-3-pro-preview` - Google Gemini 3 Pro
-- `gemini-cli/gemini-3-flash-preview` - Google Gemini 3 Flash
 
 **If Copilot CLI is installed, include:**
 - `copilot/auto` - GitHub Copilot picks the model (always valid)
