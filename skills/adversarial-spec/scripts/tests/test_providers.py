@@ -448,6 +448,23 @@ class TestListProviders:
                         assert "Codex CLI" in output
                         assert "[installed]" in output
 
+    def test_shows_copilot_status(self):
+        from io import StringIO
+
+        from providers import list_providers
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "config.json"
+
+            with patch("providers.GLOBAL_CONFIG_PATH", config_path):
+                with patch("providers.COPILOT_AVAILABLE", True):
+                    with patch("sys.stdout", new_callable=StringIO) as mock_out:
+                        list_providers()
+                        output = mock_out.getvalue()
+                        # Mutation: wrong check would show wrong status
+                        assert "Copilot CLI" in output
+                        assert "[installed]" in output
+
 
 class TestListFocusAreas:
     """Tests for list_focus_areas function.
@@ -731,6 +748,22 @@ class TestGetAvailableProviders:
                             assert model == "gemini-cli/gemini-3-pro-preview"
                             assert key is None  # No API key required
 
+    def test_includes_copilot_cli_when_available(self):
+        from providers import get_available_providers
+
+        with patch.dict("os.environ", {}, clear=True):
+            with patch("providers.CODEX_AVAILABLE", False):
+                with patch("providers.GEMINI_CLI_AVAILABLE", False):
+                    with patch("providers.COPILOT_AVAILABLE", True):
+                        available = get_available_providers()
+                        provider_names = [name for name, _, _ in available]
+                        assert "Copilot CLI" in provider_names
+                        # Verify the default model for Copilot CLI
+                        for name, key, model in available:
+                            if name == "Copilot CLI":
+                                assert model == "copilot/auto"
+                                assert key is None  # No API key required
+
 
 class TestGetDefaultModel:
     def test_returns_first_available_model(self):
@@ -746,8 +779,9 @@ class TestGetDefaultModel:
         with patch.dict("os.environ", {}, clear=True):
             with patch("providers.CODEX_AVAILABLE", False):
                 with patch("providers.GEMINI_CLI_AVAILABLE", False):
-                    default = get_default_model()
-                    assert default is None
+                    with patch("providers.COPILOT_AVAILABLE", False):
+                        default = get_default_model()
+                        assert default is None
 
     def test_prefers_bedrock_when_enabled(self):
         from providers import get_default_model
@@ -826,6 +860,19 @@ class TestValidateModelCredentials:
             )
             assert valid == []
             assert invalid == ["gemini-cli/gemini-3-pro-preview"]
+
+    def test_validates_copilot_availability(self):
+        from providers import validate_model_credentials
+
+        with patch("providers.COPILOT_AVAILABLE", True):
+            valid, invalid = validate_model_credentials(["copilot/claude-sonnet-4.6"])
+            assert valid == ["copilot/claude-sonnet-4.6"]
+            assert invalid == []
+
+        with patch("providers.COPILOT_AVAILABLE", False):
+            valid, invalid = validate_model_credentials(["copilot/claude-sonnet-4.6"])
+            assert valid == []
+            assert invalid == ["copilot/claude-sonnet-4.6"]
 
     def test_defers_to_bedrock_validation_when_enabled(self):
         from providers import validate_model_credentials

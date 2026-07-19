@@ -37,6 +37,7 @@ from prompts import (
 )
 from providers import (
     CODEX_AVAILABLE,
+    COPILOT_AVAILABLE,
     DEFAULT_CODEX_REASONING,
     GEMINI_CLI_AVAILABLE,
 )
@@ -233,7 +234,8 @@ def call_codex_model(
     Args:
         system_prompt: System instructions for the model
         user_message: User prompt to send
-        model: Model name (e.g., "codex/gpt-5.2-codex" -> uses "gpt-5.2-codex")
+        model: Model name (e.g., "codex/gpt-5.5" -> uses "gpt-5.5"). Passed
+            directly to `codex --model`.
         reasoning_effort: Thinking level (minimal, low, medium, high, xhigh). Default: xhigh
         timeout: Timeout in seconds (default 10 minutes)
         search: Enable web search capability for Codex
@@ -396,6 +398,164 @@ USER REQUEST:
         raise RuntimeError("Gemini CLI not found in PATH")
 
 
+def call_copilot_cli_model(
+    system_prompt: str,
+    user_message: str,
+    model: str,
+    timeout: int = 600,
+) -> str:
+    """
+    Call Copilot CLI for model inference using a GitHub Copilot subscription.
+
+    Args:
+        system_prompt: System instructions for the model
+        user_message: User prompt to send
+        model: Model name (e.g., "copilot/gpt-5.6-terra" -> uses "gpt-5.6-terra";
+            "copilot/auto" lets Copilot pick). Passed directly to `copilot --model`.
+        timeout: Timeout in seconds (default 10 minutes)
+
+    Returns:
+        Response text. Copilot CLI doesn't report token usage.
+
+    Raises:
+        RuntimeError: If Copilot CLI is not available or fails
+    """
+    if not COPILOT_AVAILABLE:
+        raise RuntimeError(
+            "Copilot CLI not found. Install with: npm install -g @github/copilot"
+        )
+
+    # Extract actual model name from "copilot/model" format
+    actual_model = model.split("/", 1)[1] if "/" in model else model
+
+    # Combine system prompt and user message
+    full_prompt = f"""SYSTEM INSTRUCTIONS:
+{system_prompt}
+
+USER REQUEST:
+{user_message}"""
+
+    try:
+        # -p for non-interactive prompt mode, -s for silent output (agent
+        # response only); no tool permissions granted (no tool calls expected)
+        cmd = [
+            "copilot",
+            "-p",
+            full_prompt,
+            "-s",
+            "--model",
+            actual_model,
+        ]
+
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+        if result.returncode != 0:
+            error_msg = (
+                result.stderr.strip()
+                or f"Copilot CLI exited with code {result.returncode}"
+            )
+            raise RuntimeError(f"Copilot CLI failed: {error_msg}")
+
+        response_text = result.stdout.strip()
+
+        if not response_text:
+            raise RuntimeError("No response from Copilot CLI")
+
+        return response_text
+
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"Copilot CLI timed out after {timeout}s")
+    except FileNotFoundError:
+        raise RuntimeError("Copilot CLI not found in PATH")
+
+
+def call_model_text(
+    model: str,
+    user_message: str,
+    system_prompt: str = "",
+    temperature: float = 0.3,
+    codex_reasoning: str = DEFAULT_CODEX_REASONING,
+    timeout: int = 600,
+    bedrock_mode: bool = False,
+    bedrock_region: Optional[str] = None,
+) -> str:
+    """
+    Send a single prompt to a model and return its raw text response.
+
+    Routes CLI-transport models (codex/, gemini-cli/, copilot/) to their
+    dedicated handlers and everything else through litellm (with Bedrock
+    prefixing when enabled), using the same retry policy as critique calls.
+    Used by one-shot actions like export-tasks so they work with every
+    transport that critique supports.
+
+    Raises:
+        RuntimeError: If the model fails after all retries.
+    """
+    last_error = None
+    for attempt in range(MAX_RETRIES):
+        try:
+            if model.startswith("codex/"):
+                content, _, _ = call_codex_model(
+                    system_prompt=system_prompt,
+                    user_message=user_message,
+                    model=model,
+                    reasoning_effort=codex_reasoning,
+                    timeout=timeout,
+                )
+                return content
+            if model.startswith("gemini-cli/"):
+                return call_gemini_cli_model(
+                    system_prompt=system_prompt,
+                    user_message=user_message,
+                    model=model,
+                    timeout=timeout,
+                )
+            if model.startswith("copilot/"):
+                return call_copilot_cli_model(
+                    system_prompt=system_prompt,
+                    user_message=user_message,
+                    model=model,
+                    timeout=timeout,
+                )
+
+            actual_model = model
+            if bedrock_mode:
+                if bedrock_region:
+                    os.environ["AWS_REGION"] = bedrock_region
+                if not model.startswith("bedrock/"):
+                    actual_model = f"bedrock/{model}"
+
+            messages = []
+            if system_prompt:
+                messages.append({"role": "system", "content": system_prompt})
+            messages.append({"role": "user", "content": user_message})
+
+            completion_kwargs = {
+                "model": actual_model,
+                "messages": messages,
+                "max_tokens": 8000,
+                "timeout": timeout,
+            }
+
+            # O-series models don't support custom temperature
+            if not is_o_series_model(actual_model):
+                completion_kwargs["temperature"] = temperature
+
+            response = completion(**completion_kwargs)
+            return response.choices[0].message.content
+        except Exception as e:
+            last_error = str(e)
+            if attempt < MAX_RETRIES - 1:
+                delay = RETRY_BASE_DELAY * (2**attempt)
+                print(
+                    f"Warning: {model} failed (attempt {attempt + 1}/{MAX_RETRIES}): {last_error}. Retrying in {delay:.1f}s...",
+                    file=sys.stderr,
+                )
+                time.sleep(delay)
+
+    raise RuntimeError(f"{model} failed after {MAX_RETRIES} attempts: {last_error}")
+
+
 def call_single_model(
     model: str,
     spec: str,
@@ -473,6 +633,51 @@ def call_single_model(
                     spec=extracted,
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
+                )
+            except Exception as e:
+                last_error = str(e)
+                if attempt < MAX_RETRIES - 1:
+                    delay = RETRY_BASE_DELAY * (2**attempt)
+                    print(
+                        f"Warning: {model} failed (attempt {attempt + 1}/{MAX_RETRIES}): {last_error}. Retrying in {delay:.1f}s...",
+                        file=sys.stderr,
+                    )
+                    time.sleep(delay)
+                else:
+                    print(
+                        f"Error: {model} failed after {MAX_RETRIES} attempts: {last_error}",
+                        file=sys.stderr,
+                    )
+
+        return ModelResponse(
+            model=model, response="", agreed=False, spec=None, error=last_error
+        )
+
+    # Route Copilot CLI models to dedicated handler
+    if model.startswith("copilot/"):
+        last_error = None
+        for attempt in range(MAX_RETRIES):
+            try:
+                content = call_copilot_cli_model(
+                    system_prompt=system_prompt,
+                    user_message=user_message,
+                    model=model,
+                    timeout=timeout,
+                )
+                agreed = "[AGREE]" in content
+                extracted = extract_spec(content)
+
+                if not agreed and not extracted:
+                    print(
+                        f"Warning: {model} provided critique but no [SPEC] tags found. Response may be malformed.",
+                        file=sys.stderr,
+                    )
+
+                return ModelResponse(
+                    model=model,
+                    response=content,
+                    agreed=agreed,
+                    spec=extracted,
                 )
             except Exception as e:
                 last_error = str(e)

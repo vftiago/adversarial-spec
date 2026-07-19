@@ -1,15 +1,15 @@
 # adversarial-spec
 
-A Claude Code plugin that iteratively refines product specifications through multi-model debate until consensus is reached.
+An agent skill (shipped as a Claude Code plugin) that iteratively refines product specifications through multi-model debate until consensus is reached.
 
 **Key insight:** A single LLM reviewing a spec will miss things. Multiple LLMs debating a spec will catch gaps, challenge assumptions, and surface edge cases that any one model would overlook. The result is a document that has survived rigorous adversarial review.
 
-**Claude is an active participant**, not just an orchestrator. Claude provides independent critiques, challenges opponent models, and contributes substantive improvements alongside external models.
+**The host agent is an active participant**, not just an orchestrator. It provides independent critiques, challenges opponent models, and contributes substantive improvements alongside external models.
 
 ## Quick Start
 
 ```bash
-# 1. Add the marketplace and install the plugin
+# 1. Add the marketplace and install the plugin (Claude Code host; see Hosts below)
 claude plugin marketplace add zscole/adversarial-spec
 claude plugin install adversarial-spec
 
@@ -25,10 +25,10 @@ export OPENROUTER_API_KEY="sk-or-..."
 ## How It Works
 
 ```
-You describe product --> Claude drafts spec --> Multiple LLMs critique in parallel
+You describe product --> Host drafts spec --> Multiple LLMs critique in parallel
         |                                              |
         |                                              v
-        |                              Claude synthesizes + adds own critique
+        |                              Host synthesizes + adds own critique
         |                                              |
         |                                              v
         |                              Revise and repeat until ALL agree
@@ -43,13 +43,26 @@ You describe product --> Claude drafts spec --> Multiple LLMs critique in parall
 
 1. Describe your product concept or provide an existing document
 2. (Optional) Start with an in-depth interview to capture requirements
-3. Claude drafts the initial document (PRD or tech spec)
+3. The host agent drafts the initial document (PRD or tech spec)
 4. Document is sent to opponent models (GPT, Gemini, Grok, etc.) for parallel critique
-5. Claude provides independent critique alongside opponent feedback
-6. Claude synthesizes all feedback and revises
-7. Loop continues until ALL models AND Claude agree
+5. The host provides independent critique alongside opponent feedback
+6. The host synthesizes all feedback and revises
+7. Loop continues until ALL opponent models AND the host agree
 8. User review period: request changes or run additional cycles
 9. Final converged document is output
+
+## Hosts
+
+The skill is host-agnostic: any coding agent that can run shell commands, read/write files, and ask the user questions can drive the debate as the "host agent". The host drafts the document, runs `debate.py` for opponent critiques, synthesizes the feedback, and revises.
+
+- The skill runs on **Claude Code** (recommended, most tested) or **GitHub Copilot CLI**. Note that the host is the CLI harness, not a model family — Copilot itself can run several LLMs, including Claude models. Other vendors' CLIs are supported as opponents, not hosts.
+- **Pick opponents that don't run on the host's own CLI or subscription.** A host/opponent pair sharing one subscription draws quota from both sides, and a long debate can exhaust it mid-run — e.g. a Copilot host should not field `copilot/` opponents, whichever models each side runs. The skill instructs the host to exclude such opponents by default.
+
+The command examples below refer to the debate script as `"$DEBATE_PY"`. Resolve it once (project-local skill directories first, then personal ones):
+
+```bash
+DEBATE_PY="$(find .claude .github .agents ~/.claude ~/.copilot ~/.agents -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)"
+```
 
 ## Requirements
 
@@ -68,15 +81,16 @@ You describe product --> Claude drafts spec --> Multiple LLMs critique in parall
 | Mistral    | `MISTRAL_API_KEY`      | `mistral/mistral-large`, `mistral/codestral` |
 | Groq       | `GROQ_API_KEY`         | `groq/llama-3.3-70b-versatile`               |
 | OpenRouter | `OPENROUTER_API_KEY`   | `openrouter/openai/gpt-4o`, `openrouter/anthropic/claude-3.5-sonnet` |
-| Codex CLI  | ChatGPT subscription   | `codex/gpt-5.2-codex`, `codex/gpt-5.1-codex-max` |
+| Codex CLI  | ChatGPT subscription   | `codex/gpt-5.5`, or any `/model` picker entry |
 | Gemini CLI | Google account         | `gemini-cli/gemini-3-pro-preview`, `gemini-cli/gemini-3-flash-preview` |
+| Copilot CLI | Copilot subscription  | `copilot/auto`, `copilot/gpt-5.6-terra` |
 | Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/deepseek-chat`                     |
 | Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/glm-4`, `zhipu/glm-4-plus`            |
 
 Check which keys are configured:
 
 ```bash
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" providers
+python3 "$DEBATE_PY" providers
 ```
 
 ## AWS Bedrock Support
@@ -85,17 +99,17 @@ For enterprise users who need to route all model calls through AWS Bedrock (e.g.
 
 ```bash
 # Enable Bedrock mode
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" bedrock enable --region us-east-1
+python3 "$DEBATE_PY" bedrock enable --region us-east-1
 
 # Add models enabled in your Bedrock account
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" bedrock add-model claude-3-sonnet
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" bedrock add-model claude-3-haiku
+python3 "$DEBATE_PY" bedrock add-model claude-3-sonnet
+python3 "$DEBATE_PY" bedrock add-model claude-3-haiku
 
 # Check configuration
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" bedrock status
+python3 "$DEBATE_PY" bedrock status
 
 # Disable Bedrock mode
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" bedrock disable
+python3 "$DEBATE_PY" bedrock disable
 ```
 
 When Bedrock is enabled, **all model calls route through Bedrock** - no direct API calls are made. Use friendly names like `claude-3-sonnet` which are automatically mapped to Bedrock model IDs.
@@ -140,7 +154,7 @@ See the full model list at [openrouter.ai/models](https://openrouter.ai/models).
 npm install -g @openai/codex
 
 # Use Codex models (prefix with codex/)
-python3 debate.py critique --models codex/gpt-5.2-codex,gemini/gemini-2.0-flash < spec.md
+python3 debate.py critique --models codex/gpt-5.5,gemini/gemini-2.0-flash < spec.md
 ```
 
 **Reasoning effort:**
@@ -149,19 +163,19 @@ Control how much thinking time the model uses with `--codex-reasoning`:
 
 ```bash
 # Available levels: low, medium, high, xhigh (default: xhigh)
-python3 debate.py critique --models codex/gpt-5.2-codex --codex-reasoning high < spec.md
+python3 debate.py critique --models codex/gpt-5.5 --codex-reasoning high < spec.md
 ```
 
 Higher reasoning effort produces more thorough analysis but uses more tokens.
 
-**Available Codex models:**
-- `codex/gpt-5.2-codex` - GPT-5.2 via Codex CLI
-- `codex/gpt-5.1-codex-max` - GPT-5.1 Max via Codex CLI
+**Model names:**
+
+The name after the `codex/` prefix is passed directly to `codex --model`, so any model your ChatGPT subscription offers works (e.g. `codex/gpt-5.5`). Run `codex` and type `/model` to see the current list; invalid names fail fast with a clear error before any inference runs.
 
 Check Codex CLI installation status:
 
 ```bash
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" providers
+python3 "$DEBATE_PY" providers
 ```
 
 ## Gemini CLI Support
@@ -185,7 +199,39 @@ python3 debate.py critique --models gemini-cli/gemini-3-pro-preview < spec.md
 Check Gemini CLI installation status:
 
 ```bash
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" providers
+python3 "$DEBATE_PY" providers
+```
+
+## Copilot CLI Support
+
+[GitHub Copilot CLI](https://github.com/features/copilot/cli) allows GitHub Copilot subscribers to use OpenAI and Anthropic models without separate API credits. Models prefixed with `copilot/` are routed through the Copilot CLI in non-interactive mode.
+
+**Setup:**
+
+```bash
+# Install Copilot CLI (requires a GitHub Copilot subscription)
+npm install -g @github/copilot
+copilot login
+
+# Use Copilot models (prefix with copilot/)
+python3 debate.py critique --models copilot/auto,gemini/gemini-2.0-flash < spec.md
+```
+
+**Model names:**
+
+The name after the `copilot/` prefix is passed directly to `copilot --model`, so any model available to your Copilot subscription works:
+
+- `copilot/auto` - always valid; lets Copilot pick a model
+- For a specific model, run `copilot` and type `/model` to see what your subscription offers (there is no non-interactive listing), then lowercase the display name and replace spaces with hyphens (e.g. "GPT-5.6 Terra" becomes `copilot/gpt-5.6-terra`)
+
+Invalid names fail fast with `Model "..." is not available` before any inference runs, so no quota is consumed.
+
+Note: if Copilot CLI is your host (see [Hosts](#hosts)), don't use `copilot/` opponents — they share the host's subscription quota.
+
+Check Copilot CLI installation status:
+
+```bash
+python3 "$DEBATE_PY" providers
 ```
 
 ## OpenAI-Compatible Endpoints
@@ -254,11 +300,11 @@ Before the debate begins, opt into an in-depth interview session to capture requ
 
 **Covers:** Problem context, users/stakeholders, functional requirements, technical constraints, UI/UX, tradeoffs, risks, success criteria
 
-The interview uses probing follow-up questions and challenges assumptions. After completion, Claude synthesizes answers into a complete spec before starting the adversarial debate.
+The interview uses probing follow-up questions and challenges assumptions. After completion, the host synthesizes answers into a complete spec before starting the adversarial debate.
 
-### Claude's Active Participation
+### The Host's Active Participation
 
-Each round, Claude:
+Each round, the host agent:
 
 1. Reviews opponent critiques for validity
 2. Provides independent critique (what did opponents miss?)
@@ -273,18 +319,18 @@ Opponent Models:
 - [GPT-4o]: critiqued: missing rate limit config
 - [Gemini]: agreed
 
-Claude's Critique:
+Host Critique:
 Security section lacks input validation strategy. Adding OWASP top 10 coverage.
 
 Synthesis:
 - Accepted from GPT-4o: rate limit configuration
-- Added by Claude: input validation, OWASP coverage
+- Added by host: input validation, OWASP coverage
 - Rejected: none
 ```
 
 ### Early Agreement Verification
 
-If a model agrees within the first 2 rounds, Claude is skeptical. The model is pressed to:
+If a model agrees within the first 2 rounds, the host is skeptical. The model is pressed to:
 
 - Confirm it read the entire document
 - List specific sections reviewed
@@ -298,7 +344,7 @@ This prevents false convergence from models that rubber-stamp without thorough r
 After all models agree, you enter a review period with three options:
 
 1. **Accept as-is**: Document is complete
-2. **Request changes**: Claude updates the spec, you iterate without a full debate cycle
+2. **Request changes**: the host updates the spec, you iterate without a full debate cycle
 3. **Run another cycle**: Send the updated spec through another adversarial debate
 
 ### Additional Review Cycles
@@ -472,7 +518,7 @@ Output locations:
 - Printed to terminal
 - Written to `spec-output.md` (PRD) or `tech-spec-output.md` (tech spec)
 
-Debate summary includes rounds completed, cycles run, models involved, Claude's contributions, and key refinements made.
+Debate summary includes rounds completed, cycles run, models involved, the host's contributions, and key refinements made.
 
 ## CLI Reference
 

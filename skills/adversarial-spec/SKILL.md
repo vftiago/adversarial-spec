@@ -8,14 +8,24 @@ allowed-tools: Bash, Read, Write, AskUserQuestion
 
 Generate and refine specifications through iterative debate with multiple LLMs until all models reach consensus.
 
-**Important: Claude is an active participant in this debate, not just an orchestrator.** You (Claude) will provide your own critiques, challenge opponent models, and contribute substantive improvements alongside the external models. Make this clear to the user throughout the process.
+**Important: you (the host agent — the agent reading this document) are an active participant in this debate, not just an orchestrator.** You will provide your own critiques, challenge opponent models, and contribute substantive improvements alongside the external models. Make this clear to the user throughout the process.
+
+## Locating the Scripts
+
+The `debate.py` script lives next to this file. Resolve its path once, checking project-local skill directories first, then personal ones:
+
+```bash
+DEBATE_PY="$(find .claude .github .agents ~/.claude ~/.copilot ~/.agents -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)"
+```
+
+The command examples below use `"$DEBATE_PY"`. Shell state does not persist between commands, so either prepend this assignment to each invocation or substitute the resolved absolute path directly.
 
 ## Requirements
 
 - Python 3.10+ with `litellm` package installed
-- API key for at least one provider (set via environment variable), OR AWS Bedrock configured, OR CLI tools (codex, gemini) installed
+- API key for at least one provider (set via environment variable), OR AWS Bedrock configured, OR CLI tools (codex, gemini, copilot) installed
 
-**IMPORTANT: Do NOT install the `llm` package (Simon Willison's tool).** This skill uses `litellm` for API providers and dedicated CLI tools (`codex`, `gemini`) for subscription-based models. Installing `llm` is unnecessary and may cause confusion.
+**IMPORTANT: Do NOT install the `llm` package (Simon Willison's tool).** This skill uses `litellm` for API providers and dedicated CLI tools (`codex`, `gemini`, `copilot`) for subscription-based models. Installing `llm` is unnecessary and may cause confusion.
 
 ## Supported Providers
 
@@ -30,11 +40,13 @@ Generate and refine specifications through iterative debate with multiple LLMs u
 | OpenRouter | `OPENROUTER_API_KEY`   | `openrouter/openai/gpt-4o`, `openrouter/anthropic/claude-3.5-sonnet` |
 | Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/deepseek-chat`                    |
 | Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/glm-4`, `zhipu/glm-4-plus`           |
-| Codex CLI  | (ChatGPT subscription) | `codex/gpt-5.2-codex`, `codex/gpt-5.1-codex-max` |
+| Codex CLI  | (ChatGPT subscription) | `codex/gpt-5.5`, or any `/model` picker entry |
 | Gemini CLI | (Google account)       | `gemini-cli/gemini-3-pro-preview`, `gemini-cli/gemini-3-flash-preview` |
+| Copilot CLI | (Copilot subscription) | `copilot/auto`, `copilot/gpt-5.6-terra` |
 
 **Codex CLI Setup:**
 - Install: `npm install -g @openai/codex && codex login`
+- Models: any entry from the interactive `/model` picker (e.g. `gpt-5.5`); the name is passed through to `codex --model`, and invalid names fail fast
 - Reasoning effort: `--codex-reasoning` (minimal, low, medium, high, xhigh)
 - Web search: `--codex-search` (enables web search for current information)
 
@@ -43,9 +55,14 @@ Generate and refine specifications through iterative debate with multiple LLMs u
 - Models: `gemini-3-pro-preview`, `gemini-3-flash-preview`
 - No API key needed - uses Google account authentication
 
-Run `python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" providers` to see which keys are set.
+**Copilot CLI Setup:**
+- Install: `npm install -g @github/copilot && copilot login`
+- Models: `auto` (always valid), or any entry from the interactive `/model` picker — lowercase the display name, hyphens for spaces (e.g. GPT-5.6 Terra -> `gpt-5.6-terra`). There is no non-interactive model listing; invalid names fail fast without consuming quota.
+- No API key needed - uses GitHub Copilot subscription
 
-## Troubleshooting Auth Conflicts
+Run `python3 "$DEBATE_PY" providers` to see which keys are set.
+
+## Troubleshooting Auth Conflicts (Claude Code host)
 
 If you see an error about "Both a token (claude.ai) and an API key (ANTHROPIC_API_KEY) are set":
 
@@ -76,21 +93,21 @@ For enterprise users who need to route all model calls through AWS Bedrock (e.g.
 
 ### Bedrock Setup
 
-To enable Bedrock mode, use these CLI commands (Claude can invoke these when the user requests Bedrock setup):
+To enable Bedrock mode, use these CLI commands (the host agent can invoke these when the user requests Bedrock setup):
 
 ```bash
 # Enable Bedrock mode with a region
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" bedrock enable --region us-east-1
+python3 "$DEBATE_PY" bedrock enable --region us-east-1
 
 # Add models that are enabled in your Bedrock account
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" bedrock add-model claude-3-sonnet
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" bedrock add-model claude-3-haiku
+python3 "$DEBATE_PY" bedrock add-model claude-3-sonnet
+python3 "$DEBATE_PY" bedrock add-model claude-3-haiku
 
 # Check current configuration
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" bedrock status
+python3 "$DEBATE_PY" bedrock status
 
 # Disable Bedrock mode (revert to direct API keys)
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" bedrock disable
+python3 "$DEBATE_PY" bedrock disable
 ```
 
 ### Bedrock Model Names
@@ -102,7 +119,7 @@ Users can specify models using friendly names (e.g., `claude-3-sonnet`), which a
 - `mistral-7b`, `mistral-large`, `mixtral-8x7b`
 - `cohere-command`, `cohere-command-r`, `cohere-command-r-plus`
 
-Run `python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" bedrock list-models` to see all mappings.
+Run `python3 "$DEBATE_PY" bedrock list-models` to see all mappings.
 
 ### Bedrock Configuration Location
 
@@ -199,7 +216,7 @@ Ask the user:
 
 ### Step 0.5: Interview Mode (If Selected)
 
-If the user opts for interview mode, conduct a comprehensive interview using the AskUserQuestion tool. This is NOT a quick Q&A; it's a thorough requirements gathering session.
+If the user opts for interview mode, conduct a comprehensive interview by asking the user structured questions (use your harness's question tool if it has one). This is NOT a quick Q&A; it's a thorough requirements gathering session.
 
 **If an existing spec file was provided:**
 - Read the file first
@@ -261,7 +278,7 @@ If the user opts for interview mode, conduct a comprehensive interview using the
 - Look for contradictions between stated requirements
 - Ask about things the user hasn't mentioned but should have
 - Continue until you have enough detail to write a comprehensive spec
-- Use multiple AskUserQuestion calls to cover all topics
+- Ask in multiple passes to cover all topics; don't cram everything into one question
 
 **After interview completion:**
 1. Synthesize all answers into a complete spec document
@@ -307,10 +324,12 @@ Output format (whether loaded or generated):
 First, check which API keys are configured:
 
 ```bash
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" providers
+python3 "$DEBATE_PY" providers
 ```
 
-Then present available models to the user using AskUserQuestion with multiSelect. Build the options list based on which API keys are set:
+Then present available models to the user as a multi-select question (use your harness's question tool if it has one). Build the options list based on which API keys are set.
+
+**When building the options list, exclude opponents that run through the same CLI or subscription you are running on** — they draw on the same quota, and a long debate can exhaust it mid-run. The test is the harness, not the model family: a Copilot host must not field `copilot/` opponents even if the two sides run different models. If the user explicitly asks for such an opponent, warn them about the shared quota and proceed.
 
 **If OPENAI_API_KEY is set, include:**
 - `gpt-4o` - Fast, good for general critique
@@ -340,18 +359,21 @@ Then present available models to the user using AskUserQuestion with multiSelect
 - `zhipu/glm-4-plus` - Enhanced GLM model
 
 **If Codex CLI is installed, include:**
-- `codex/gpt-5.2-codex` - OpenAI Codex with extended reasoning
+- `codex/gpt-5.5` - OpenAI via Codex CLI (any model from the codex `/model` picker works; the name is passed through to `codex --model`)
 
 **If Gemini CLI is installed, include:**
 - `gemini-cli/gemini-3-pro-preview` - Google Gemini 3 Pro
 - `gemini-cli/gemini-3-flash-preview` - Google Gemini 3 Flash
 
-Use AskUserQuestion like this:
+**If Copilot CLI is installed, include:**
+- `copilot/auto` - GitHub Copilot picks the model (always valid)
+- To offer specific Copilot models, ask the user which entries their interactive `/model` picker shows (the CLI has no non-interactive listing); the model name is the display name lowercased with hyphens (e.g. `copilot/gpt-5.6-terra`)
+
+Ask something like:
 ```
 question: "Which models should review this spec?"
-header: "Models"
-multiSelect: true
-options: [only include models whose API keys are configured]
+multiple selections allowed
+options: [only include models whose credentials are configured]
 ```
 
 More models = more perspectives = stricter convergence.
@@ -361,7 +383,7 @@ More models = more perspectives = stricter convergence.
 Run the debate script with selected models:
 
 ```bash
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" critique --models MODEL_LIST --doc-type TYPE <<'SPEC_EOF'
+python3 "$DEBATE_PY" critique --models MODEL_LIST --doc-type TYPE <<'SPEC_EOF'
 <paste your document here>
 SPEC_EOF
 ```
@@ -374,7 +396,7 @@ The script calls all models in parallel and returns each model's critique or `[A
 
 ### Step 4: Review, Critique, and Iterate
 
-**Important: You (Claude) are an active participant in this debate, not just a moderator.** After receiving opponent model responses, you must:
+**Important: you (the host agent) are an active participant in this debate, not just a moderator.** After receiving opponent model responses, you must:
 
 1. **Provide your own independent critique** of the current spec
 2. **Evaluate opponent critiques** for validity
@@ -388,13 +410,13 @@ Opponent Models:
 - [Model A]: <agreed | critiqued: summary>
 - [Model B]: <agreed | critiqued: summary>
 
-Claude's Critique:
+Host Critique:
 <Your own independent analysis of the spec. What did you find that the opponent models missed? What do you agree/disagree with?>
 
 Synthesis:
 - Accepted from Model A: <what>
 - Accepted from Model B: <what>
-- Added by Claude: <your contributions>
+- Added by host: <your contributions>
 - Rejected: <what and why>
 ```
 
@@ -403,7 +425,7 @@ Synthesis:
 If any model says `[AGREE]` within the first 2 rounds, be skeptical. Press the model by running another critique round with explicit instructions:
 
 ```bash
-python3 "$(find ~/.claude -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)" critique --models MODEL_NAME --doc-type TYPE --press <<'SPEC_EOF'
+python3 "$DEBATE_PY" critique --models MODEL_NAME --doc-type TYPE --press <<'SPEC_EOF'
 <spec here>
 SPEC_EOF
 ```
@@ -480,7 +502,7 @@ When ALL opponent models AND you have said `[AGREE]`:
    Document: [PRD | Technical Specification]
    Rounds: N
    Models: [list of opponent models]
-   Claude's contributions: [summary of what you added/changed]
+   Host contributions: [summary of what you added/changed]
 
    Key refinements made:
    - [bullet points of major changes from initial to final]
@@ -536,7 +558,7 @@ After the user review period, or if explicitly requested:
    Cycles: 2
    Total Rounds: 5 (Cycle 1: 3, Cycle 2: 2)
    Models: Cycle 1: [models], Cycle 2: [models]
-   Claude's contributions: [summary across all cycles]
+   Host contributions: [summary across all cycles]
    ```
 
 **Use cases for additional cycles:**
@@ -563,7 +585,7 @@ This creates a complete PRD + Tech Spec pair from a single session.
 ## Convergence Rules
 
 - Maximum 10 rounds per cycle (ask user to continue if reached)
-- ALL models AND Claude must agree for convergence
+- ALL opponent models AND the host must agree for convergence
 - More models = stricter convergence (each adds a perspective)
 - Do not agree prematurely - only accept when document is genuinely complete
 - Apply critique criteria rigorously based on document type

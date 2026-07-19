@@ -650,3 +650,59 @@ class TestSetupBedrock:
                 assert new_models == ["gpt-4o"]
                 assert bedrock_mode is False
                 assert region is None
+
+
+class TestExportTasksDispatch:
+    """export-tasks must route through the shared transport dispatch, so CLI
+    models (codex/, gemini-cli/, copilot/) work the same as in critique."""
+
+    def _run_export_tasks(self, model):
+        import debate
+
+        argv = [
+            "debate.py",
+            "export-tasks",
+            "--models",
+            model,
+            "--doc-type",
+            "prd",
+            "--json",
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "config.json"
+            with patch("providers.GLOBAL_CONFIG_PATH", config_path):
+                with patch("sys.argv", argv):
+                    with patch("sys.stdin", StringIO("# Spec")):
+                        with patch(
+                            "debate.call_model_text",
+                            return_value="[TASK]\ntitle: Do the thing\n[/TASK]",
+                        ) as mock_call:
+                            with patch(
+                                "sys.stdout", new_callable=StringIO
+                            ) as mock_stdout:
+                                debate.main()
+                            return mock_call, mock_stdout.getvalue()
+
+    def test_copilot_model_dispatches(self):
+        with patch("providers.COPILOT_AVAILABLE", True):
+            mock_call, output = self._run_export_tasks("copilot/auto")
+
+        mock_call.assert_called_once()
+        assert mock_call.call_args[1]["model"] == "copilot/auto"
+        assert json.loads(output)["tasks"][0]["title"] == "Do the thing"
+
+    def test_codex_model_dispatches_with_reasoning(self):
+        with patch("providers.CODEX_AVAILABLE", True):
+            mock_call, output = self._run_export_tasks("codex/gpt-5.5")
+
+        mock_call.assert_called_once()
+        assert mock_call.call_args[1]["model"] == "codex/gpt-5.5"
+        # Default reasoning effort must be forwarded to the dispatch
+        assert mock_call.call_args[1]["codex_reasoning"] == "xhigh"
+
+    def test_api_model_dispatches(self):
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}, clear=False):
+            mock_call, output = self._run_export_tasks("gpt-4o")
+
+        mock_call.assert_called_once()
+        assert mock_call.call_args[1]["model"] == "gpt-4o"

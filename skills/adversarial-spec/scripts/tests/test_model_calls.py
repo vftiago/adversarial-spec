@@ -254,3 +254,17 @@ class TestCodexModelPath:
 
         assert result.error is not None
         assert "Codex CLI not found" in result.error
+
+
+class TestCopilotModelPath:
+    @patch("models.COPILOT_AVAILABLE", False)
+    def test_copilot_unavailable_returns_error(self):
+        result = call_single_model(
+            model="copilot/claude-sonnet-4.6",
+            spec="# Spec",
+            round_num=1,
+            doc_type="tech",
+        )
+
+        assert result.error is not None
+        assert "Copilot CLI not found" in result.error

@@ -20,6 +20,9 @@ CODEX_AVAILABLE = shutil.which("codex") is not None
 # Check if Gemini CLI is available
 GEMINI_CLI_AVAILABLE = shutil.which("gemini") is not None
 
+# Check if Copilot CLI is available
+COPILOT_AVAILABLE = shutil.which("copilot") is not None
+
 # Default reasoning effort for Codex CLI (minimal, low, medium, high, xhigh)
 DEFAULT_CODEX_REASONING = "xhigh"
 
@@ -278,7 +281,9 @@ def list_providers():
     # Codex CLI (uses ChatGPT subscription, not API key)
     codex_status = "[installed]" if CODEX_AVAILABLE else "[not installed]"
     print(f"  {'Codex CLI':12} {'(ChatGPT subscription)':24} {codex_status}")
-    print("             Example models: codex/gpt-5.2-codex, codex/gpt-5.1-codex-max")
+    print(
+        "             Models: codex/gpt-5.5, or any model your ChatGPT subscription offers (run codex and use /model to list)"
+    )
     print(
         "             Reasoning: --codex-reasoning (minimal, low, medium, high, xhigh)"
     )
@@ -292,6 +297,15 @@ def list_providers():
         "             Example models: gemini-cli/gemini-3-pro-preview, gemini-cli/gemini-3-flash-preview"
     )
     print("             Install: npm install -g @google/gemini-cli && gemini auth")
+    print()
+
+    # Copilot CLI (uses GitHub Copilot subscription, not API key)
+    copilot_status = "[installed]" if COPILOT_AVAILABLE else "[not installed]"
+    print(f"  {'Copilot CLI':12} {'(Copilot subscription)':24} {copilot_status}")
+    print(
+        "             Models: copilot/auto, or any /model picker entry lowercased with hyphens (e.g. copilot/gpt-5.6-terra)"
+    )
+    print("             Install: npm install -g @github/copilot && copilot login")
     print()
 
     # Show Bedrock option if not enabled
@@ -352,11 +366,15 @@ def get_available_providers() -> list[tuple[str, Optional[str], str]]:
 
     # Add Codex CLI if available
     if CODEX_AVAILABLE:
-        available.append(("Codex CLI", None, "codex/gpt-5.2-codex"))
+        available.append(("Codex CLI", None, "codex/gpt-5.5"))
 
     # Add Gemini CLI if available
     if GEMINI_CLI_AVAILABLE:
         available.append(("Gemini CLI", None, "gemini-cli/gemini-3-pro-preview"))
+
+    # Add Copilot CLI if available
+    if COPILOT_AVAILABLE:
+        available.append(("Copilot CLI", None, "copilot/auto"))
 
     return available
 
@@ -416,6 +434,7 @@ def validate_model_credentials(models: list[str]) -> tuple[list[str], list[str]]
         "zhipu/": "ZHIPUAI_API_KEY",
         "codex/": None,  # Uses ChatGPT subscription, not API key
         "gemini-cli/": None,  # Uses Google account, not API key
+        "copilot/": None,  # Uses GitHub Copilot subscription, not API key
     }
 
     for model in models:
@@ -430,6 +449,14 @@ def validate_model_credentials(models: list[str]) -> tuple[list[str], list[str]]
         # Check if it's a Gemini CLI model
         if model.startswith("gemini-cli/"):
             if GEMINI_CLI_AVAILABLE:
+                valid.append(model)
+            else:
+                invalid.append(model)
+            continue
+
+        # Check if it's a Copilot CLI model
+        if model.startswith("copilot/"):
+            if COPILOT_AVAILABLE:
                 valid.append(model)
             else:
                 invalid.append(model)

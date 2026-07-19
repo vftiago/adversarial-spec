@@ -12,7 +12,9 @@ from models import (
     RETRY_BASE_DELAY,
     ModelResponse,
     call_codex_model,
+    call_copilot_cli_model,
     call_gemini_cli_model,
+    call_model_text,
     call_models_parallel,
     call_single_model,
     detect_agreement,
@@ -686,6 +688,191 @@ class TestCallGeminiCliModel:
         assert "-y" in cmd
 
 
+class TestCallCopilotCliModel:
+    @patch("models.COPILOT_AVAILABLE", False)
+    def test_raises_when_copilot_unavailable(self):
+        import pytest
+
+        with pytest.raises(RuntimeError, match="Copilot CLI not found"):
+            call_copilot_cli_model("system", "user", "copilot/claude-sonnet-4.6")
+
+    @patch("models.COPILOT_AVAILABLE", True)
+    @patch("models.subprocess.run")
+    def test_extracts_model_name_from_prefix(self, mock_run):
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout="Test response from Copilot",
+            stderr="",
+        )
+        call_copilot_cli_model("sys", "user", "copilot/claude-sonnet-4.6")
+        cmd = mock_run.call_args[0][0]
+        assert "claude-sonnet-4.6" in cmd
+        assert "copilot/claude-sonnet-4.6" not in " ".join(cmd[1:])
+
+    @patch("models.COPILOT_AVAILABLE", True)
+    @patch("models.subprocess.run")
+    def test_returns_response_text(self, mock_run):
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout="Test response from Copilot",
+            stderr="",
+        )
+        response = call_copilot_cli_model("sys", "user", "copilot/model")
+        assert response == "Test response from Copilot"
+
+    @patch("models.COPILOT_AVAILABLE", True)
+    @patch("models.subprocess.run")
+    def test_uses_silent_flag(self, mock_run):
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout="Response",
+            stderr="",
+        )
+        call_copilot_cli_model("sys", "user", "copilot/model")
+        cmd = mock_run.call_args[0][0]
+        assert "-s" in cmd
+        assert "-p" in cmd
+
+    @patch("models.COPILOT_AVAILABLE", True)
+    @patch("models.subprocess.run")
+    def test_handles_nonzero_exit_code(self, mock_run):
+        import pytest
+
+        mock_run.return_value = Mock(returncode=1, stdout="", stderr="Some error")
+        with pytest.raises(RuntimeError, match="Copilot CLI failed"):
+            call_copilot_cli_model("sys", "user", "copilot/model")
+
+    @patch("models.COPILOT_AVAILABLE", True)
+    @patch("models.subprocess.run")
+    def test_raises_on_empty_response(self, mock_run):
+        import pytest
+
+        mock_run.return_value = Mock(returncode=0, stdout="", stderr="")
+        with pytest.raises(RuntimeError, match="No response from Copilot CLI"):
+            call_copilot_cli_model("sys", "user", "copilot/model")
+
+    @patch("models.COPILOT_AVAILABLE", True)
+    @patch("models.subprocess.run")
+    def test_timeout_raises_runtime_error(self, mock_run):
+        import subprocess
+
+        import pytest
+
+        mock_run.side_effect = subprocess.TimeoutExpired("copilot", 600)
+        with pytest.raises(RuntimeError, match="timed out"):
+            call_copilot_cli_model("sys", "user", "copilot/model")
+
+    @patch("models.COPILOT_AVAILABLE", True)
+    @patch("models.subprocess.run")
+    def test_file_not_found_raises_runtime_error(self, mock_run):
+        import pytest
+
+        mock_run.side_effect = FileNotFoundError()
+        with pytest.raises(RuntimeError, match="not found in PATH"):
+            call_copilot_cli_model("sys", "user", "copilot/model")
+
+
+class TestCallModelText:
+    @patch("models.completion")
+    def test_litellm_path_returns_text(self, mock_completion):
+        mock_response = Mock()
+        mock_response.choices = [Mock(message=Mock(content="response text"))]
+        mock_completion.return_value = mock_response
+
+        result = call_model_text("gpt-4o", "prompt")
+        assert result == "response text"
+
+    @patch("models.completion")
+    def test_system_prompt_included_when_given(self, mock_completion):
+        mock_response = Mock()
+        mock_response.choices = [Mock(message=Mock(content="ok"))]
+        mock_completion.return_value = mock_response
+
+        call_model_text("gpt-4o", "prompt", system_prompt="be brief")
+        messages = mock_completion.call_args[1]["messages"]
+        assert messages[0] == {"role": "system", "content": "be brief"}
+        assert messages[1] == {"role": "user", "content": "prompt"}
+
+    @patch("models.completion")
+    def test_no_system_message_when_empty(self, mock_completion):
+        mock_response = Mock()
+        mock_response.choices = [Mock(message=Mock(content="ok"))]
+        mock_completion.return_value = mock_response
+
+        call_model_text("gpt-4o", "prompt")
+        messages = mock_completion.call_args[1]["messages"]
+        assert len(messages) == 1
+        assert messages[0]["role"] == "user"
+
+    @patch("models.completion")
+    def test_bedrock_mode_prefixes_model(self, mock_completion):
+        mock_response = Mock()
+        mock_response.choices = [Mock(message=Mock(content="ok"))]
+        mock_completion.return_value = mock_response
+
+        call_model_text(
+            "anthropic.claude-3-sonnet-20240229-v1:0", "prompt", bedrock_mode=True
+        )
+        assert (
+            mock_completion.call_args[1]["model"]
+            == "bedrock/anthropic.claude-3-sonnet-20240229-v1:0"
+        )
+
+    @patch("models.completion")
+    def test_o_series_omits_temperature(self, mock_completion):
+        mock_response = Mock()
+        mock_response.choices = [Mock(message=Mock(content="ok"))]
+        mock_completion.return_value = mock_response
+
+        call_model_text("o1", "prompt")
+        assert "temperature" not in mock_completion.call_args[1]
+
+    @patch("models.call_codex_model")
+    def test_routes_codex_to_handler(self, mock_codex):
+        mock_codex.return_value = ("codex text", 100, 50)
+
+        result = call_model_text("codex/gpt-5.5", "prompt", codex_reasoning="low")
+        assert result == "codex text"
+        mock_codex.assert_called_once()
+        assert mock_codex.call_args[1]["reasoning_effort"] == "low"
+
+    @patch("models.call_gemini_cli_model")
+    def test_routes_gemini_cli_to_handler(self, mock_gemini):
+        mock_gemini.return_value = "gemini text"
+
+        result = call_model_text("gemini-cli/gemini-3-pro-preview", "prompt")
+        assert result == "gemini text"
+        mock_gemini.assert_called_once()
+
+    @patch("models.call_copilot_cli_model")
+    def test_routes_copilot_to_handler(self, mock_copilot):
+        mock_copilot.return_value = "copilot text"
+
+        result = call_model_text("copilot/auto", "prompt")
+        assert result == "copilot text"
+        mock_copilot.assert_called_once()
+
+    @patch("models.time.sleep")
+    @patch("models.completion")
+    def test_retries_then_raises_runtime_error(self, mock_completion, mock_sleep):
+        import pytest
+
+        mock_completion.side_effect = Exception("API down")
+
+        with pytest.raises(RuntimeError, match="failed after"):
+            call_model_text("gpt-4o", "prompt")
+        assert mock_completion.call_count == MAX_RETRIES
+
+    @patch("models.time.sleep")
+    @patch("models.call_copilot_cli_model")
+    def test_cli_transport_retries_on_failure(self, mock_copilot, mock_sleep):
+        mock_copilot.side_effect = [Exception("First fail"), "recovered"]
+
+        result = call_model_text("copilot/auto", "prompt")
+        assert result == "recovered"
+        assert mock_copilot.call_count == 2
+
+
 class TestCallSingleModel:
     @patch("models.completion")
     def test_returns_model_response_on_success(self, mock_completion):
@@ -950,6 +1137,48 @@ class TestCallSingleModel:
         ]
 
         call_single_model("gemini-cli/gemini-3-pro-preview", "spec", 1, "prd")
+        calls = mock_sleep.call_args_list
+        assert calls[0][0][0] == 1.0  # First delay
+        assert calls[1][0][0] == 2.0  # Second delay
+
+    @patch("models.call_copilot_cli_model")
+    @patch("models.COPILOT_AVAILABLE", True)
+    def test_routes_copilot_model_to_handler(self, mock_copilot):
+        mock_copilot.return_value = "[AGREE]\n[SPEC]spec[/SPEC]"
+
+        result = call_single_model("copilot/claude-sonnet-4.6", "spec", 1, "prd")
+        mock_copilot.assert_called_once()
+        assert result.model == "copilot/claude-sonnet-4.6"
+
+    @patch("models.call_copilot_cli_model")
+    @patch("models.COPILOT_AVAILABLE", True)
+    @patch("models.time.sleep")
+    def test_copilot_retries_on_failure(self, mock_sleep, mock_copilot):
+        mock_copilot.side_effect = [Exception("First fail"), "[AGREE]"]
+
+        result = call_single_model("copilot/claude-sonnet-4.6", "spec", 1, "prd")
+        assert mock_copilot.call_count == 2
+        assert result.agreed is True
+
+    @patch("models.call_copilot_cli_model")
+    @patch("models.COPILOT_AVAILABLE", True)
+    def test_copilot_extracts_spec_from_response(self, mock_copilot):
+        mock_copilot.return_value = "Critique\n[SPEC]Extracted spec[/SPEC]"
+
+        result = call_single_model("copilot/claude-sonnet-4.6", "spec", 1, "prd")
+        assert result.spec == "Extracted spec"
+
+    @patch("models.call_copilot_cli_model")
+    @patch("models.COPILOT_AVAILABLE", True)
+    @patch("models.time.sleep")
+    def test_copilot_exponential_backoff(self, mock_sleep, mock_copilot):
+        mock_copilot.side_effect = [
+            Exception("First fail"),
+            Exception("Second fail"),
+            "[AGREE]",
+        ]
+
+        call_single_model("copilot/claude-sonnet-4.6", "spec", 1, "prd")
         calls = mock_sleep.call_args_list
         assert calls[0][0][0] == 1.0  # First delay
         assert calls[1][0][0] == 2.0  # Second delay

@@ -6,7 +6,7 @@ Sends specs to multiple LLMs for critique using LiteLLM.
 Usage:
     echo "spec" | python3 debate.py critique --models gpt-4o
     echo "spec" | python3 debate.py critique --models gpt-4o,gemini/gemini-2.0-flash,xai/grok-3 --doc-type prd
-    echo "spec" | python3 debate.py critique --models codex/gpt-5.2-codex,gemini/gemini-2.0-flash --doc-type tech
+    echo "spec" | python3 debate.py critique --models codex/gpt-5.5,gemini/gemini-2.0-flash --doc-type tech
     echo "spec" | python3 debate.py critique --models gpt-4o --focus security
     echo "spec" | python3 debate.py critique --models gpt-4o --persona "security engineer"
     echo "spec" | python3 debate.py critique --models gpt-4o --context ./api.md --context ./schema.sql
@@ -28,9 +28,12 @@ Supported providers (set corresponding API key):
     Mistral:    MISTRAL_API_KEY      models: mistral/mistral-large, etc.
     Groq:       GROQ_API_KEY         models: groq/llama-3.3-70b, etc.
     OpenRouter: OPENROUTER_API_KEY   models: openrouter/openai/gpt-4o, openrouter/anthropic/claude-3.5-sonnet, etc.
-    Codex CLI:  (ChatGPT subscription) models: codex/gpt-5.2-codex, codex/gpt-5.1-codex-max
+    Codex CLI:  (ChatGPT subscription) models: codex/gpt-5.5, or any /model picker entry
                 Install: npm install -g @openai/codex && codex login
                 Reasoning: --codex-reasoning xhigh (minimal, low, medium, high, xhigh)
+    Copilot CLI: (Copilot subscription) models: copilot/auto, or copilot/<slug>
+                Install: npm install -g @github/copilot && copilot login
+                Slug: /model picker name lowercased with hyphens (GPT-5.6 Terra -> copilot/gpt-5.6-terra)
 
 Document types:
     prd   - Product Requirements Document (business/product focus)
@@ -56,21 +59,13 @@ from typing import Any, Optional
 warnings.filterwarnings("ignore", message="Pydantic serializer warnings")
 os.environ["LITELLM_LOG"] = "ERROR"
 
-try:
-    from litellm import completion
-except ImportError:
-    print(
-        "Error: litellm package not installed. Run: pip install litellm",
-        file=sys.stderr,
-    )
-    sys.exit(1)
-
+# models has a friendly import guard for the litellm dependency
 from models import (  # noqa: E402
     ModelResponse,
+    call_model_text,
     call_models_parallel,
     extract_tasks,
     generate_diff,
-    is_o_series_model,
     load_context_files,
 )
 from prompts import EXPORT_TASKS_PROMPT, get_doc_type_name  # noqa: E402
@@ -473,7 +468,7 @@ def setup_bedrock(
     bedrock_mode = bedrock_config.get("enabled", False)
     bedrock_region = bedrock_config.get("region")
 
-    if not bedrock_mode or args.action != "critique":
+    if not bedrock_mode or args.action not in ("critique", "export-tasks"):
         return models, bedrock_mode, bedrock_region
 
     available = bedrock_config.get("available_models", [])
@@ -513,12 +508,19 @@ def setup_bedrock(
     return valid_models, bedrock_mode, bedrock_region
 
 
-def handle_export_tasks(args: argparse.Namespace, models: list[str]) -> None:
+def handle_export_tasks(
+    args: argparse.Namespace,
+    models: list[str],
+    bedrock_mode: bool = False,
+    bedrock_region: Optional[str] = None,
+) -> None:
     """Handle export-tasks action.
 
     Args:
         args: Parsed command-line arguments.
         models: List of model identifiers.
+        bedrock_mode: Whether Bedrock mode is enabled.
+        bedrock_region: AWS region when Bedrock mode is enabled.
     """
     spec = sys.stdin.read().strip()
     if not spec:
@@ -529,19 +531,14 @@ def handle_export_tasks(args: argparse.Namespace, models: list[str]) -> None:
     prompt = EXPORT_TASKS_PROMPT.format(doc_type_name=doc_type_name, spec=spec)
 
     try:
-        # Build completion kwargs
-        completion_kwargs = {
-            "model": models[0],
-            "messages": [{"role": "user", "content": prompt}],
-            "max_tokens": 8000,
-        }
-
-        # O-series models don't support custom temperature
-        if not is_o_series_model(models[0]):
-            completion_kwargs["temperature"] = 0.3
-
-        response = completion(**completion_kwargs)
-        content = response.choices[0].message.content
+        content = call_model_text(
+            model=models[0],
+            user_message=prompt,
+            codex_reasoning=args.codex_reasoning,
+            timeout=args.timeout,
+            bedrock_mode=bedrock_mode,
+            bedrock_region=bedrock_region,
+        )
         tasks = extract_tasks(content)
 
         if args.json:
@@ -813,6 +810,16 @@ def validate_models_before_run(models: list[str], bedrock_mode: bool) -> None:
                     f"  - {model} (requires Codex CLI: npm install -g @openai/codex && codex login)",
                     file=sys.stderr,
                 )
+            elif model.startswith("gemini-cli/"):
+                print(
+                    f"  - {model} (requires Gemini CLI: npm install -g @google/gemini-cli && gemini auth)",
+                    file=sys.stderr,
+                )
+            elif model.startswith("copilot/"):
+                print(
+                    f"  - {model} (requires Copilot CLI: npm install -g @github/copilot && copilot login)",
+                    file=sys.stderr,
+                )
             else:
                 print(f"  - {model} (unknown provider)", file=sys.stderr)
 
@@ -843,7 +850,7 @@ def main() -> None:
     validate_models_before_run(models, bedrock_mode)
 
     if args.action == "export-tasks":
-        handle_export_tasks(args, models)
+        handle_export_tasks(args, models, bedrock_mode, bedrock_region)
         return
 
     spec, session_state, models = load_or_resume_session(args, models)
