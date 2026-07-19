@@ -211,7 +211,12 @@ Ask the user:
 2. **Starting point**:
    - Path to existing file (e.g., `./docs/spec.md`, `~/projects/auth-spec.md`)
    - Or describe what to build (user provides concept, you draft the document)
-3. **Interview mode** (optional):
+3. **Maximum rounds per cycle** (default: 5):
+   > "How many debate rounds should a cycle run at most before I stop and check in with you? (default: 5)"
+   - Each round costs one call per opponent model plus your own synthesis, so this is also the user's cost/quota budget
+   - If the user already stated a limit in their request, use that without asking
+   - In a non-interactive run where you cannot ask, use the default unless the prompt specifies one
+4. **Interview mode** (optional):
    > "Would you like to start with an in-depth interview session before the adversarial debate? This helps ensure all requirements, constraints, and edge cases are captured upfront."
 
 ### Step 0.5: Interview Mode (If Selected)
@@ -584,7 +589,8 @@ This creates a complete PRD + Tech Spec pair from a single session.
 
 ## Convergence Rules
 
-- Maximum 10 rounds per cycle (ask user to continue if reached)
+- Respect the maximum rounds per cycle chosen in Step 0 (default: 5). When the limit is reached without convergence, stop and ask the user whether to continue, accept the current document, or adjust the model list
+- If you cannot ask (non-interactive run), stop at the limit, write the current document, and report non-convergence with each participant's outstanding objections — never keep looping
 - ALL opponent models AND the host must agree for convergence
 - More models = stricter convergence (each adds a perspective)
 - Do not agree prematurely - only accept when document is genuinely complete
