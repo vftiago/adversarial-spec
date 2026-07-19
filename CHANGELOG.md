@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Claude CLI support: models prefixed with `claude-cli/` are routed through `claude -p` on a Claude subscription, letting non-Claude hosts field Claude opponents without an `ANTHROPIC_API_KEY`. Bare `claude-cli/` uses the CLI's configured default; aliases and full model names pass through to `claude --model`, with unknown or plan-gated models failing fast. Critiques run isolated (neutral cwd, `--setting-sources ""`, `--tools ""`) so project CLAUDE.md/AGENTS.md context can't leak into the independent review
+
 ### Changed
 
 - Model dispatch is consolidated behind an adapter registry: `CLI_PROVIDERS` (availability, install hints, defaults) and a matching prefix→adapter table, with litellm as the single no-prefix fallback. `call_single_model` and `call_model_text` now share one dispatch point and one retry loop instead of four hand-rolled copies; validation, the providers listing, auto-detect defaults, and missing-credential hints all read the same table

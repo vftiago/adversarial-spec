@@ -34,6 +34,9 @@ Supported providers (set corresponding API key; any model ID the provider offers
     Copilot CLI: (Copilot subscription) models: copilot/auto, or copilot/<slug>
                 Install: npm install -g @github/copilot && copilot login
                 Slug: /model picker name lowercased with hyphens (GPT-5.6 Terra -> copilot/gpt-5.6-terra)
+    Claude CLI: (Claude subscription) models: claude-cli/ (CLI's configured default), or claude-cli/<name>
+                Install: npm install -g @anthropic-ai/claude-code (then run claude and /login)
+                Name: an alias (sonnet, opus, haiku) or full model name; runs isolated from CLAUDE.md context
 
 Document types:
     prd   - Product Requirements Document (business/product focus)

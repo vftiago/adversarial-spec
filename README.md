@@ -85,6 +85,7 @@ For API providers, any model ID the provider offers works — the name is passed
 | OpenRouter | `OPENROUTER_API_KEY`   | `openrouter/<vendor>/<model>`                |
 | Codex CLI  | ChatGPT subscription   | `codex/` (CLI's default), or `codex/<name>` from the `/model` picker |
 | Copilot CLI | Copilot subscription  | `copilot/auto`, or `copilot/<slug>` from the `/model` picker |
+| Claude CLI | Claude subscription    | `claude-cli/` (CLI's default), or `claude-cli/<name>` (alias or full name) |
 | Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/<model>`                           |
 | Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/<model>`                              |
 
@@ -176,6 +177,40 @@ Invalid names fail fast with `Model "..." is not available` before any inference
 Note: if Copilot CLI is your host (see [Hosts](#hosts)), don't use `copilot/` opponents — they share the host's subscription quota.
 
 Check Copilot CLI installation status:
+
+```bash
+python3 "$DEBATE_PY" providers
+```
+
+## Claude CLI Support
+
+[Claude Code](https://code.claude.com/docs/en/overview)'s CLI allows Claude subscribers to field Claude models as opponents without separate API credits — most usefully from a **non-Claude host** (e.g. Copilot CLI), so a debate can include Claude without any `ANTHROPIC_API_KEY`. Models prefixed with `claude-cli/` are routed through `claude -p` in print mode.
+
+**Setup:**
+
+```bash
+# Install Claude Code (requires a Claude subscription; run claude and /login once)
+npm install -g @anthropic-ai/claude-code
+
+# Use Claude CLI models (prefix with claude-cli/; bare claude-cli/ uses the CLI's configured default)
+python3 debate.py critique --models claude-cli/,gemini/gemini-2.0-flash < spec.md
+```
+
+**Model names:**
+
+The name after the `claude-cli/` prefix is passed directly to `claude --model`:
+
+- `claude-cli/` (bare) - the CLI's own configured default model, always valid
+- `claude-cli/sonnet`, `claude-cli/opus`, `claude-cli/haiku` - aliases for the latest model of each family
+- `claude-cli/<full-model-name>` - a specific version
+
+Models your plan doesn't include fail fast with a clear error before any inference runs (e.g. some plans don't offer every model).
+
+**Independence:** the critique runs isolated from your local Claude Code context — from a neutral working directory, with settings and tools disabled — so project CLAUDE.md/AGENTS.md files can't leak into the "independent" review.
+
+Note: if Claude Code is your host (see [Hosts](#hosts)), don't use `claude-cli/` opponents — they share the host's subscription quota.
+
+Check Claude CLI installation status:
 
 ```bash
 python3 "$DEBATE_PY" providers

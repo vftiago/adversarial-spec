@@ -319,8 +319,9 @@ class TestGetDefaultModel:
         with patch.dict("os.environ", {}, clear=True):
             with patch.object(CLI_PROVIDERS["codex/"], "available", False):
                 with patch.object(CLI_PROVIDERS["copilot/"], "available", False):
-                    default = get_default_model()
-                    assert default is None
+                    with patch.object(CLI_PROVIDERS["claude-cli/"], "available", False):
+                        default = get_default_model()
+                        assert default is None
 
 
 class TestValidateModelCredentials:
@@ -388,3 +389,30 @@ class TestValidateModelCredentials:
             valid, invalid = validate_model_credentials(["copilot/claude-sonnet-4.6"])
             assert valid == []
             assert invalid == ["copilot/claude-sonnet-4.6"]
+
+    def test_validates_claude_cli_availability(self):
+        from providers import validate_model_credentials
+
+        with patch.object(CLI_PROVIDERS["claude-cli/"], "available", True):
+            valid, invalid = validate_model_credentials(["claude-cli/"])
+            assert valid == ["claude-cli/"]
+            assert invalid == []
+
+        with patch.object(CLI_PROVIDERS["claude-cli/"], "available", False):
+            valid, invalid = validate_model_credentials(["claude-cli/sonnet"])
+            assert valid == []
+            assert invalid == ["claude-cli/sonnet"]
+
+    def test_claude_cli_prefix_does_not_require_api_key(self):
+        """claude-cli/ models validate by binary, not ANTHROPIC_API_KEY, even
+        though the model string also matches the claude- API prefix."""
+        from providers import validate_model_credentials
+
+        with patch.dict("os.environ", {}, clear=True):
+            with patch.object(CLI_PROVIDERS["claude-cli/"], "available", True):
+                valid, invalid = validate_model_credentials(
+                    ["claude-cli/opus", "claude-sonnet-4-20250514"]
+                )
+                # CLI model valid without any key; API model still needs one
+                assert valid == ["claude-cli/opus"]
+                assert invalid == ["claude-sonnet-4-20250514"]

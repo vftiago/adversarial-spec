@@ -55,6 +55,17 @@ CLI_PROVIDERS: dict[str, CliProvider] = {
         models_help="Models: copilot/auto, or any /model picker entry lowercased with hyphens (e.g. copilot/gpt-5.6-terra)",
         available=shutil.which("copilot") is not None,
     ),
+    # Last so auto-detection prefers the other CLIs: a Claude Code host
+    # fielding claude-cli/ opponents would share its own subscription quota.
+    "claude-cli/": CliProvider(
+        name="Claude CLI",
+        auth="Claude subscription",
+        binary="claude",
+        install="npm install -g @anthropic-ai/claude-code (then run claude and /login)",
+        default_model="claude-cli/",
+        models_help="Models: claude-cli/ (the CLI's configured default), or claude-cli/<name> — an alias (sonnet, opus, haiku) or full model name; unknown or plan-gated models fail fast",
+        available=shutil.which("claude") is not None,
+    ),
 }
 
 # API-key providers: model prefix -> required env var. None of the CLI

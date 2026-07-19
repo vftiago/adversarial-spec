@@ -11,6 +11,7 @@ from models import (
     MAX_RETRIES,
     RETRY_BASE_DELAY,
     ModelResponse,
+    call_claude_cli_model,
     call_codex_model,
     call_copilot_cli_model,
     call_model_text,
@@ -683,6 +684,125 @@ class TestCallCopilotCliModel:
             call_copilot_cli_model("sys", "user", "copilot/model")
 
 
+class TestCallClaudeCliModel:
+    @patch.object(CLI_PROVIDERS["claude-cli/"], "available", False)
+    def test_raises_when_claude_cli_unavailable(self):
+        import pytest
+
+        with pytest.raises(RuntimeError, match="Claude CLI not found"):
+            call_claude_cli_model("system", "user", "claude-cli/sonnet")
+
+    @patch.object(CLI_PROVIDERS["claude-cli/"], "available", True)
+    @patch("models.subprocess.run")
+    def test_extracts_model_name_from_prefix(self, mock_run):
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout="Test response from Claude",
+            stderr="",
+        )
+        call_claude_cli_model("sys", "user", "claude-cli/sonnet")
+        cmd = mock_run.call_args[0][0]
+        assert "--model" in cmd
+        assert "sonnet" in cmd
+        assert "claude-cli/sonnet" not in cmd
+
+    @patch.object(CLI_PROVIDERS["claude-cli/"], "available", True)
+    @patch("models.subprocess.run")
+    def test_bare_prefix_omits_model_flag(self, mock_run):
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout="Response",
+            stderr="",
+        )
+        call_claude_cli_model("sys", "user", "claude-cli/")
+        cmd = mock_run.call_args[0][0]
+        assert "--model" not in cmd
+
+    @patch.object(CLI_PROVIDERS["claude-cli/"], "available", True)
+    @patch("models.subprocess.run")
+    def test_runs_isolated_from_caller_context(self, mock_run):
+        import os
+
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout="Response",
+            stderr="",
+        )
+        call_claude_cli_model("sys", "user", "claude-cli/sonnet")
+        cmd = mock_run.call_args[0][0]
+        # Tools and settings disabled so no CLAUDE.md/AGENTS.md leaks in
+        assert "--tools" in cmd
+        assert "--setting-sources" in cmd
+        assert cmd[cmd.index("--tools") + 1] == ""
+        assert cmd[cmd.index("--setting-sources") + 1] == ""
+        # Runs from a neutral temp cwd, not the caller's project
+        neutral_cwd = mock_run.call_args[1]["cwd"]
+        assert neutral_cwd is not None
+        assert neutral_cwd != os.getcwd()
+
+    @patch.object(CLI_PROVIDERS["claude-cli/"], "available", True)
+    @patch("models.subprocess.run")
+    def test_passes_system_prompt_flag(self, mock_run):
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout="Response",
+            stderr="",
+        )
+        call_claude_cli_model("be strict", "user msg", "claude-cli/sonnet")
+        cmd = mock_run.call_args[0][0]
+        assert "--system-prompt" in cmd
+        assert cmd[cmd.index("--system-prompt") + 1] == "be strict"
+
+    @patch.object(CLI_PROVIDERS["claude-cli/"], "available", True)
+    @patch("models.subprocess.run")
+    def test_returns_response_text(self, mock_run):
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout="Test response from Claude",
+            stderr="",
+        )
+        response = call_claude_cli_model("sys", "user", "claude-cli/sonnet")
+        assert response == "Test response from Claude"
+
+    @patch.object(CLI_PROVIDERS["claude-cli/"], "available", True)
+    @patch("models.subprocess.run")
+    def test_handles_nonzero_exit_code(self, mock_run):
+        import pytest
+
+        mock_run.return_value = Mock(returncode=1, stdout="", stderr="Some error")
+        with pytest.raises(RuntimeError, match="Claude CLI failed"):
+            call_claude_cli_model("sys", "user", "claude-cli/sonnet")
+
+    @patch.object(CLI_PROVIDERS["claude-cli/"], "available", True)
+    @patch("models.subprocess.run")
+    def test_raises_on_empty_response(self, mock_run):
+        import pytest
+
+        mock_run.return_value = Mock(returncode=0, stdout="", stderr="")
+        with pytest.raises(RuntimeError, match="No response from Claude CLI"):
+            call_claude_cli_model("sys", "user", "claude-cli/sonnet")
+
+    @patch.object(CLI_PROVIDERS["claude-cli/"], "available", True)
+    @patch("models.subprocess.run")
+    def test_timeout_raises_runtime_error(self, mock_run):
+        import subprocess
+
+        import pytest
+
+        mock_run.side_effect = subprocess.TimeoutExpired("claude", 600)
+        with pytest.raises(RuntimeError, match="timed out"):
+            call_claude_cli_model("sys", "user", "claude-cli/sonnet")
+
+    @patch.object(CLI_PROVIDERS["claude-cli/"], "available", True)
+    @patch("models.subprocess.run")
+    def test_file_not_found_raises_runtime_error(self, mock_run):
+        import pytest
+
+        mock_run.side_effect = FileNotFoundError()
+        with pytest.raises(RuntimeError, match="not found in PATH"):
+            call_claude_cli_model("sys", "user", "claude-cli/sonnet")
+
+
 class TestCallModelText:
     @patch("models.completion")
     def test_litellm_path_returns_text(self, mock_completion):
@@ -740,6 +860,14 @@ class TestCallModelText:
         result = call_model_text("copilot/auto", "prompt")
         assert result == "copilot text"
         mock_copilot.assert_called_once()
+
+    @patch("models.call_claude_cli_model")
+    def test_routes_claude_cli_to_handler(self, mock_claude):
+        mock_claude.return_value = "claude text"
+
+        result = call_model_text("claude-cli/sonnet", "prompt")
+        assert result == "claude text"
+        mock_claude.assert_called_once()
 
     @patch("models.time.sleep")
     @patch("models.completion")
@@ -978,6 +1106,29 @@ class TestCallSingleModel:
         result = call_single_model("copilot/claude-sonnet-4.6", "spec", 1, "prd")
         mock_copilot.assert_called_once()
         assert result.model == "copilot/claude-sonnet-4.6"
+
+    @patch("models.call_claude_cli_model")
+    @patch.object(CLI_PROVIDERS["claude-cli/"], "available", True)
+    def test_routes_claude_cli_model_to_handler(self, mock_claude):
+        mock_claude.return_value = "[AGREE]\n[SPEC]spec[/SPEC]"
+
+        result = call_single_model("claude-cli/sonnet", "spec", 1, "prd")
+        mock_claude.assert_called_once()
+        assert result.model == "claude-cli/sonnet"
+        assert result.agreed is True
+
+    @patch("models.completion")
+    @patch("models.call_claude_cli_model")
+    def test_claude_api_models_do_not_route_to_cli(self, mock_claude, mock_completion):
+        # claude-cli/ must not swallow plain claude-* API model names
+        mock_response = Mock()
+        mock_response.choices = [Mock(message=Mock(content="[AGREE]"))]
+        mock_response.usage = Mock(prompt_tokens=10, completion_tokens=5)
+        mock_completion.return_value = mock_response
+
+        call_single_model("claude-sonnet-4-20250514", "spec", 1, "prd")
+        mock_claude.assert_not_called()
+        mock_completion.assert_called_once()
 
     @patch("models.call_copilot_cli_model")
     @patch.object(CLI_PROVIDERS["copilot/"], "available", True)

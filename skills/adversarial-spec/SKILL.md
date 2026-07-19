@@ -44,6 +44,7 @@ For API providers, any model ID the provider offers works — the name is passed
 | Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/<model>`                             |
 | Codex CLI  | (ChatGPT subscription) | `codex/` (CLI's default), or `codex/<name>` from the `/model` picker |
 | Copilot CLI | (Copilot subscription) | `copilot/auto`, or `copilot/<slug>` from the `/model` picker |
+| Claude CLI | (Claude subscription)  | `claude-cli/` (CLI's default), or `claude-cli/<name>` (alias or full name) |
 
 **Codex CLI Setup:**
 - Install: `npm install -g @openai/codex && codex login`
@@ -55,6 +56,12 @@ For API providers, any model ID the provider offers works — the name is passed
 - Install: `npm install -g @github/copilot && copilot login`
 - Models: `auto` (always valid), or any entry from the interactive `/model` picker — lowercase the display name, hyphens for spaces (e.g. GPT-5.6 Terra -> `gpt-5.6-terra`). There is no non-interactive model listing; invalid names fail fast without consuming quota.
 - No API key needed - uses GitHub Copilot subscription
+
+**Claude CLI Setup:**
+- Install: `npm install -g @anthropic-ai/claude-code`, then run `claude` and `/login`
+- Models: bare `claude-cli/` uses the CLI's own configured default model; or an alias (`sonnet`, `opus`, `haiku`) or full model name passed through to `claude --model`. Unknown or plan-gated models fail fast before any inference.
+- Critiques run isolated (neutral cwd, settings and tools disabled) so project CLAUDE.md/AGENTS.md context can't leak into the independent review
+- No API key needed - uses Claude subscription. Mainly useful on non-Claude hosts: a Claude Code host fielding `claude-cli/` opponents would spend its own quota.
 
 Run `python3 "$DEBATE_PY" providers` to see which keys are set.
 
@@ -286,6 +293,10 @@ Then present available models to the user as a multi-select question (use your h
 **If Copilot CLI is installed, include:**
 - `copilot/auto` - GitHub Copilot picks the model (always valid)
 - To offer specific Copilot models, ask the user which entries their interactive `/model` picker shows (the CLI has no non-interactive listing); the model name is the display name lowercased with hyphens (e.g. `copilot/gpt-5.6-terra`)
+
+**If Claude CLI is installed, include** (subject to the shared-quota rule above — skip these when Claude Code is the host):
+- `claude-cli/` - the Claude CLI's own configured default model (always valid)
+- For a specific model, use an alias (`claude-cli/sonnet`, `claude-cli/opus`, `claude-cli/haiku`) or a full model name; plan-gated models fail fast
 
 Ask something like:
 ```

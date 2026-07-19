@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -396,6 +397,92 @@ USER REQUEST:
         raise ModelUnavailableError("Copilot CLI not found in PATH")
 
 
+def call_claude_cli_model(
+    system_prompt: str,
+    user_message: str,
+    model: str,
+    timeout: int = 600,
+) -> str:
+    """
+    Call Claude CLI (Claude Code) for model inference using a Claude subscription.
+
+    Runs from a neutral temporary cwd with settings and tools disabled
+    (--setting-sources "" --tools "") so the critique stays independent of any
+    CLAUDE.md/AGENTS.md context the caller's project or user config would
+    otherwise inject.
+
+    Args:
+        system_prompt: System instructions for the model
+        user_message: User prompt to send
+        model: Model name after the "claude-cli/" prefix, passed directly to
+            `claude --model` — an alias (sonnet, opus, haiku) or a full model
+            name. Bare "claude-cli/" omits the flag so the CLI's own
+            configured default model is used.
+        timeout: Timeout in seconds (default 10 minutes)
+
+    Returns:
+        Response text. Claude CLI print mode doesn't report token usage.
+
+    Raises:
+        ModelUnavailableError: If Claude CLI is not installed.
+        RuntimeError: If Claude CLI fails, times out, or returns nothing.
+    """
+    provider = CLI_PROVIDERS["claude-cli/"]
+    if not provider.available:
+        raise ModelUnavailableError(
+            f"Claude CLI not found. Install with: {provider.install}"
+        )
+
+    # Extract actual model name from "claude-cli/model" format
+    actual_model = model.split("/", 1)[1] if "/" in model else model
+
+    cmd = [
+        "claude",
+        "-p",
+        user_message,
+        "--tools",
+        "",
+        "--setting-sources",
+        "",
+    ]
+    if system_prompt:
+        cmd.extend(["--system-prompt", system_prompt])
+    if actual_model:
+        cmd.extend(["--model", actual_model])
+
+    try:
+        # Neutral cwd: an empty temp dir, so no project files can leak into
+        # the "independent" critique even if context injection changes.
+        with tempfile.TemporaryDirectory(prefix="adversarial-spec-") as neutral_cwd:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                cwd=neutral_cwd,
+            )
+
+        if result.returncode != 0:
+            error_msg = (
+                result.stderr.strip()
+                or result.stdout.strip()
+                or f"Claude CLI exited with code {result.returncode}"
+            )
+            raise RuntimeError(f"Claude CLI failed: {error_msg}")
+
+        response_text = result.stdout.strip()
+
+        if not response_text:
+            raise RuntimeError("No response from Claude CLI")
+
+        return response_text
+
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"Claude CLI timed out after {timeout}s")
+    except FileNotFoundError:
+        raise ModelUnavailableError("Claude CLI not found in PATH")
+
+
 def _codex_adapter(
     system_prompt: str, user_message: str, model: str, timeout: int, opts: dict
 ) -> tuple[str, int, int]:
@@ -421,12 +508,25 @@ def _copilot_adapter(
     return content, 0, 0  # Copilot CLI doesn't report token usage
 
 
+def _claude_cli_adapter(
+    system_prompt: str, user_message: str, model: str, timeout: int, opts: dict
+) -> tuple[str, int, int]:
+    content = call_claude_cli_model(
+        system_prompt=system_prompt,
+        user_message=user_message,
+        model=model,
+        timeout=timeout,
+    )
+    return content, 0, 0  # Claude CLI print mode doesn't report token usage
+
+
 # Prefix -> adapter returning (text, input_tokens, output_tokens). Keyed the
 # same as providers.CLI_PROVIDERS; models without a matching prefix go to
 # litellm.
 CLI_ADAPTERS = {
     "codex/": _codex_adapter,
     "copilot/": _copilot_adapter,
+    "claude-cli/": _claude_cli_adapter,
 }
 
 
