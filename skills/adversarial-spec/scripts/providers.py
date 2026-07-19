@@ -78,6 +78,7 @@ API_KEY_PREFIXES: dict[str, str] = {
     "xai/": "XAI_API_KEY",
     "mistral/": "MISTRAL_API_KEY",
     "groq/": "GROQ_API_KEY",
+    "openrouter/": "OPENROUTER_API_KEY",
     "deepseek/": "DEEPSEEK_API_KEY",
     "zhipu/": "ZHIPUAI_API_KEY",
 }
@@ -173,7 +174,6 @@ def list_providers():
         ("xAI", "XAI_API_KEY", "xai/<model>"),
         ("Mistral", "MISTRAL_API_KEY", "mistral/<model>"),
         ("Groq", "GROQ_API_KEY", "groq/<model>"),
-        ("Together", "TOGETHER_API_KEY", "together_ai/<vendor>/<model>"),
         ("OpenRouter", "OPENROUTER_API_KEY", "openrouter/<vendor>/<model>"),
         ("Deepseek", "DEEPSEEK_API_KEY", "deepseek/<model>"),
         ("Zhipu", "ZHIPUAI_API_KEY", "zhipu/<model>"),

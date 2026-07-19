@@ -390,6 +390,17 @@ class TestValidateModelCredentials:
             assert valid == []
             assert invalid == ["copilot/claude-sonnet-4.6"]
 
+    def test_validates_openrouter_key(self):
+        from providers import validate_model_credentials
+
+        with patch.dict("os.environ", {}, clear=True):
+            valid, invalid = validate_model_credentials(["openrouter/openai/gpt-4o"])
+            assert invalid == ["openrouter/openai/gpt-4o"]
+
+        with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-key"}, clear=True):
+            valid, invalid = validate_model_credentials(["openrouter/openai/gpt-4o"])
+            assert valid == ["openrouter/openai/gpt-4o"]
+
     def test_validates_claude_cli_availability(self):
         from providers import validate_model_credentials
 

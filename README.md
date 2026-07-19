@@ -13,14 +13,11 @@ An agent skill (shipped as a Claude Code plugin) that iteratively refines produc
 claude plugin marketplace add zscole/adversarial-spec
 claude plugin install adversarial-spec
 
-# 2. Set at least one API key
-export OPENAI_API_KEY="sk-..."
-# Or use OpenRouter for access to multiple providers with one key
-export OPENROUTER_API_KEY="sk-or-..."
-
-# 3. Run it
+# 2. Run it — zero config if an agent CLI you subscribe to is installed (codex, copilot, claude)
 /adversarial-spec "Build a rate limiter service with Redis backend"
 ```
+
+Opponents run on the agent CLIs you're already logged into — no API keys needed. To field models from other vendors instead (or as well), set any provider's API key; see [API Opponents](#api-opponents).
 
 ## How It Works
 
@@ -68,54 +65,25 @@ DEBATE_PY="$(find .claude .github .agents ~/.claude ~/.copilot ~/.agents -name d
 
 - Python 3.10+
 - `litellm` package: `pip install litellm`
-- API key for at least one LLM provider
+- At least one opponent transport: a supported agent CLI installed (`codex`, `copilot`, or `claude`) OR an API key for any provider
 
-## Supported Models
+## CLI Opponents (subscriptions, no API keys)
 
-For API providers, any model ID the provider offers works — the name is passed through verbatim. The table shows the prefix syntax, not a list of supported models.
+Models prefixed with a CLI transport run through local agent CLIs on the subscription you're already logged into. Unlike the API side, this list is exhaustive — each transport is a dedicated adapter, and these three are the only ones:
 
-| Provider   | Env Var                | Model Syntax                                 |
-|------------|------------------------|----------------------------------------------|
-| OpenAI     | `OPENAI_API_KEY`       | bare model ID, e.g. `gpt-4o`                 |
-| Anthropic  | `ANTHROPIC_API_KEY`    | bare model ID, e.g. `claude-sonnet-4-20250514` |
-| Google     | `GEMINI_API_KEY`       | `gemini/<model>`                             |
-| xAI        | `XAI_API_KEY`          | `xai/<model>`                                |
-| Mistral    | `MISTRAL_API_KEY`      | `mistral/<model>`                            |
-| Groq       | `GROQ_API_KEY`         | `groq/<model>`                               |
-| OpenRouter | `OPENROUTER_API_KEY`   | `openrouter/<vendor>/<model>`                |
-| Codex CLI  | ChatGPT subscription   | `codex/` (CLI's default), or `codex/<name>` from the `/model` picker |
-| Copilot CLI | Copilot subscription  | `copilot/auto`, or `copilot/<slug>` from the `/model` picker |
-| Claude CLI | Claude subscription    | `claude-cli/` (CLI's default), or `claude-cli/<name>` (alias or full name) |
-| Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/<model>`                           |
-| Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/<model>`                              |
+| Transport   | Subscription   | Model Syntax                                 |
+|-------------|----------------|----------------------------------------------|
+| Codex CLI   | ChatGPT        | `codex/` (CLI's default), or `codex/<name>` from the `/model` picker |
+| Copilot CLI | GitHub Copilot | `copilot/auto`, or `copilot/<slug>` from the `/model` picker |
+| Claude CLI  | Claude         | `claude-cli/` (CLI's default), or `claude-cli/<name>` (alias or full name) |
 
-Check which keys are configured:
+Check installation status of all transports and configured keys:
 
 ```bash
 python3 "$DEBATE_PY" providers
 ```
 
-## OpenRouter Support
-
-[OpenRouter](https://openrouter.ai) provides unified access to multiple LLM providers through a single API. This is useful for:
-- Accessing models from multiple providers with one API key
-- Comparing models across different providers
-- Automatic fallback and load balancing
-- Cost optimization across providers
-
-**Setup:**
-
-```bash
-# Get your API key from https://openrouter.ai/keys
-export OPENROUTER_API_KEY="sk-or-..."
-
-# Use OpenRouter models (prefix with openrouter/)
-python3 debate.py critique --models openrouter/openai/gpt-4o,openrouter/anthropic/claude-3.5-sonnet < spec.md
-```
-
-Model names use the `openrouter/<vendor>/<model>` form and are passed through verbatim; see the current model list at [openrouter.ai/models](https://openrouter.ai/models).
-
-## Codex CLI Support
+### Codex CLI Support
 
 [Codex CLI](https://github.com/openai/codex) allows ChatGPT Pro subscribers to use OpenAI models without separate API credits. Models prefixed with `codex/` are routed through the Codex CLI.
 
@@ -134,7 +102,7 @@ python3 debate.py critique --models codex/,gemini/gemini-2.0-flash < spec.md
 Control how much thinking time the model uses with `--codex-reasoning`:
 
 ```bash
-# Available levels: low, medium, high, xhigh (default: xhigh)
+# Available levels: minimal, low, medium, high, xhigh (default: xhigh)
 python3 debate.py critique --models codex/ --codex-reasoning high < spec.md
 ```
 
@@ -146,13 +114,7 @@ Bare `codex/` omits the `--model` flag entirely, so the Codex CLI uses its own c
 
 **Independence:** critiques run from a neutral working directory, so your project's `AGENTS.md` can't steer the review and codex's workspace write access is confined to an empty throwaway directory.
 
-Check Codex CLI installation status:
-
-```bash
-python3 "$DEBATE_PY" providers
-```
-
-## Copilot CLI Support
+### Copilot CLI Support
 
 [GitHub Copilot CLI](https://github.com/features/copilot/cli) allows GitHub Copilot subscribers to use OpenAI and Anthropic models without separate API credits. Models prefixed with `copilot/` are routed through the Copilot CLI in non-interactive mode.
 
@@ -180,13 +142,7 @@ Invalid names fail fast with `Model "..." is not available` before any inference
 
 Note: if Copilot CLI is your host (see [Hosts](#hosts)), don't use `copilot/` opponents — they share the host's subscription quota.
 
-Check Copilot CLI installation status:
-
-```bash
-python3 "$DEBATE_PY" providers
-```
-
-## Claude CLI Support
+### Claude CLI Support
 
 [Claude Code](https://code.claude.com/docs/en/overview)'s CLI allows Claude subscribers to field Claude models as opponents without separate API credits — most usefully from a **non-Claude host** (e.g. Copilot CLI), so a debate can include Claude without any `ANTHROPIC_API_KEY`. Models prefixed with `claude-cli/` are routed through `claude -p` in print mode.
 
@@ -214,13 +170,27 @@ Models your plan doesn't include fail fast with a clear error before any inferen
 
 Note: if Claude Code is your host (see [Hosts](#hosts)), don't use `claude-cli/` opponents — they share the host's subscription quota.
 
-Check Claude CLI installation status:
+## API Opponents
 
-```bash
-python3 "$DEBATE_PY" providers
-```
+Any provider with a configured API key works — set whichever key(s) you prefer; none is ranked above another. Model IDs are passed through verbatim, so any model the provider offers works. The table shows the prefix syntax, not a list of supported models.
 
-## OpenAI-Compatible Endpoints
+The table is also not a support boundary: it lists the providers that get pre-flight key validation, `providers`-listing status, and auto-detection. Any other [litellm-supported provider](https://docs.litellm.ai/docs/providers) works too — set the env var litellm expects for it and use litellm's model prefix (e.g. `PERPLEXITY_API_KEY` + `perplexity/<model>`); a missing key then surfaces as a call-time error instead of a pre-flight check.
+
+| Provider   | Env Var                | Model Syntax                                 |
+|------------|------------------------|----------------------------------------------|
+| OpenAI     | `OPENAI_API_KEY`       | bare model ID, e.g. `gpt-4o`                 |
+| Anthropic  | `ANTHROPIC_API_KEY`    | bare model ID, e.g. `claude-sonnet-4-20250514` |
+| Google     | `GEMINI_API_KEY`       | `gemini/<model>`                             |
+| xAI        | `XAI_API_KEY`          | `xai/<model>`                                |
+| Mistral    | `MISTRAL_API_KEY`      | `mistral/<model>`                            |
+| Groq       | `GROQ_API_KEY`         | `groq/<model>`                               |
+| OpenRouter | `OPENROUTER_API_KEY`   | `openrouter/<vendor>/<model>`                |
+| Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/<model>`                           |
+| Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/<model>`                              |
+
+One key is enough for a full debate: opponents can all come from a single provider, mix providers if you hold several keys, or mix freely with CLI opponents. Aggregators (e.g. OpenRouter) reach many vendors' models through one key; native keys talk to each vendor directly — trade-offs like free tiers, fees, and data governance are your call.
+
+### OpenAI-Compatible Endpoints
 
 For models that expose an OpenAI-compatible API (local LLMs, self-hosted models, alternative providers), set `OPENAI_API_BASE`:
 
@@ -256,7 +226,8 @@ You will be prompted for:
 
 1. **Document type**: PRD (business/product focus) or tech spec (engineering focus)
 2. **Interview mode**: Optional in-depth requirements gathering session
-3. **Opponent models**: Comma-separated list (e.g., `gpt-4o,gemini/gemini-2.0-flash,xai/grok-3`)
+3. **Opponent models**: Multi-select from the transports you have available
+4. **Maximum rounds per cycle**: Cap on debate rounds before the host stops and asks how to proceed (default: 5)
 
 More models = more perspectives = stricter convergence.
 
@@ -529,7 +500,7 @@ debate.py save-profile NAME --models ... [--focus ...] [--persona ...]
 **Options:**
 - `--models, -m` - Comma-separated model list (auto-detects from available API keys if not specified)
 - `--doc-type, -d` - prd or tech
-- `--codex-reasoning` - Reasoning effort for Codex models (low, medium, high, xhigh; default: xhigh)
+- `--codex-reasoning` - Reasoning effort for Codex models (minimal, low, medium, high, xhigh; default: xhigh)
 - `--focus, -f` - Focus area (security, scalability, performance, ux, reliability, cost)
 - `--persona` - Professional persona
 - `--context, -c` - Context file (repeatable)

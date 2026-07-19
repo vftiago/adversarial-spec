@@ -23,13 +23,25 @@ The command examples below use `"$DEBATE_PY"`. Shell state does not persist betw
 ## Requirements
 
 - Python 3.10+ with `litellm` package installed
-- API key for at least one provider (set via environment variable), OR CLI tools (codex, copilot) installed
+- API key for at least one provider (set via environment variable), OR CLI tools (codex, copilot, claude) installed
 
-**IMPORTANT: Do NOT install the `llm` package (Simon Willison's tool).** This skill uses `litellm` for API providers and dedicated CLI tools (`codex`, `copilot`) for subscription-based models. Installing `llm` is unnecessary and may cause confusion.
+**IMPORTANT: Do NOT install the `llm` package (Simon Willison's tool).** This skill uses `litellm` for API providers and dedicated CLI tools (`codex`, `copilot`, `claude`) for subscription-based models. Installing `llm` is unnecessary and may cause confusion.
+
+**Never install a CLI transport yourself.** If a CLI isn't installed, that transport is simply unavailable: don't offer its models, and if the user asks for one, relay the install instructions from the `providers` output or the pre-flight error and let the user decide — installing software on their machine is their call, not yours.
 
 ## Supported Providers
 
-For API providers, any model ID the provider offers works — the name is passed through to the provider verbatim. The table shows the prefix syntax, not a list of supported models.
+Opponents reach models over two transports with different support semantics:
+
+**CLI transports (exhaustive list).** Each is a dedicated adapter; these three prefixes are the only CLI transports that exist. No API key needed — each CLI authenticates via its own login state.
+
+| Transport   | Funded By              | Model Syntax                                |
+|-------------|------------------------|---------------------------------------------|
+| Codex CLI   | ChatGPT subscription   | `codex/` (CLI's default), or `codex/<name>` from the `/model` picker |
+| Copilot CLI | Copilot subscription   | `copilot/auto`, or `copilot/<slug>` from the `/model` picker |
+| Claude CLI  | Claude subscription    | `claude-cli/` (CLI's default), or `claude-cli/<name>` (alias or full name) |
+
+**API providers (open set; table = pre-flight tier).** Any model ID the provider offers works — the name is passed through verbatim, so the table shows prefix syntax, not supported models. Nor is it a support boundary: it lists the providers with pre-flight key validation and auto-detection. Any other litellm-supported provider works too if the user sets the env var litellm expects and uses litellm's model prefix (e.g. `PERPLEXITY_API_KEY` + `perplexity/<model>`); a missing key then surfaces at call time rather than pre-flight.
 
 | Provider   | API Key Env Var        | Model Syntax                                |
 |------------|------------------------|---------------------------------------------|
@@ -42,30 +54,23 @@ For API providers, any model ID the provider offers works — the name is passed
 | OpenRouter | `OPENROUTER_API_KEY`   | `openrouter/<vendor>/<model>`               |
 | Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/<model>`                          |
 | Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/<model>`                             |
-| Codex CLI  | (ChatGPT subscription) | `codex/` (CLI's default), or `codex/<name>` from the `/model` picker |
-| Copilot CLI | (Copilot subscription) | `copilot/auto`, or `copilot/<slug>` from the `/model` picker |
-| Claude CLI | (Claude subscription)  | `claude-cli/` (CLI's default), or `claude-cli/<name>` (alias or full name) |
 
-**Codex CLI Setup:**
-- Install: `npm install -g @openai/codex && codex login`
+**Codex CLI notes:**
 - Models: bare `codex/` uses the CLI's own configured default model (no name to go stale); or any entry from the interactive `/model` picker — the name is passed through to `codex --model`, and invalid names fail fast
 - Reasoning effort: `--codex-reasoning` (minimal, low, medium, high, xhigh)
 - Web search: `--codex-search` (enables web search for current information)
 - Critiques run from a neutral cwd, so project AGENTS.md can't steer the review and workspace writes are confined to a throwaway directory
 
-**Copilot CLI Setup:**
-- Install: `npm install -g @github/copilot && copilot login`
+**Copilot CLI notes:**
 - Models: `auto` (always valid), or any entry from the interactive `/model` picker — lowercase the display name, hyphens for spaces (e.g. GPT-5.6 Terra -> `gpt-5.6-terra`). There is no non-interactive model listing; invalid names fail fast without consuming quota.
 - Critiques run from a neutral cwd, so project copilot-instructions.md/AGENTS.md can't steer the review
-- No API key needed - uses GitHub Copilot subscription
 
-**Claude CLI Setup:**
-- Install: `npm install -g @anthropic-ai/claude-code`, then run `claude` and `/login`
+**Claude CLI notes:**
 - Models: bare `claude-cli/` uses the CLI's own configured default model; or an alias (`sonnet`, `opus`, `haiku`) or full model name passed through to `claude --model`. Unknown or plan-gated models fail fast before any inference.
 - Critiques run isolated (neutral cwd, settings and tools disabled) so project CLAUDE.md/AGENTS.md context can't leak into the independent review
-- No API key needed - uses Claude subscription. Mainly useful on non-Claude hosts: a Claude Code host fielding `claude-cli/` opponents would spend its own quota.
+- Mainly useful on non-Claude hosts: a Claude Code host fielding `claude-cli/` opponents would spend its own quota
 
-Run `python3 "$DEBATE_PY" providers` to see which keys are set.
+Run `python3 "$DEBATE_PY" providers` to see which transports are installed and which keys are set; its output (and the pre-flight error for a missing transport) includes install instructions to relay to the user.
 
 ## Troubleshooting Auth Conflicts (Claude Code host)
 
@@ -542,15 +547,7 @@ python3 debate.py critique --models gpt-4o --focus security --doc-type tech <<'S
 SPEC_EOF
 ```
 
-**Available focus areas:**
-- `security` - Authentication, authorization, input validation, encryption, vulnerabilities
-- `scalability` - Horizontal scaling, sharding, caching, load balancing, capacity planning
-- `performance` - Latency targets, throughput, query optimization, memory usage
-- `ux` - User journeys, error states, accessibility, mobile experience
-- `reliability` - Failure modes, circuit breakers, retries, disaster recovery
-- `cost` - Infrastructure costs, resource efficiency, build vs buy
-
-Run `python3 debate.py focus-areas` to see all options.
+Run `python3 debate.py focus-areas` to list the available focus areas with descriptions.
 
 ### Model Personas
 
@@ -562,19 +559,7 @@ python3 debate.py critique --models gpt-4o --persona "security-engineer" --doc-t
 SPEC_EOF
 ```
 
-**Available personas:**
-- `security-engineer` - Thinks like an attacker, paranoid about edge cases
-- `oncall-engineer` - Cares about observability, error messages, debugging at 3am
-- `junior-developer` - Flags ambiguity and tribal knowledge assumptions
-- `qa-engineer` - Identifies missing test scenarios and acceptance criteria
-- `site-reliability` - Focuses on deployment, monitoring, incident response
-- `product-manager` - Focuses on user value and success metrics
-- `data-engineer` - Focuses on data models and ETL implications
-- `mobile-developer` - API design from mobile perspective
-- `accessibility-specialist` - WCAG compliance, screen reader support
-- `legal-compliance` - GDPR, CCPA, regulatory requirements
-
-Run `python3 debate.py personas` to see all options.
+Run `python3 debate.py personas` to list the available personas with descriptions.
 
 Custom personas also work: `--persona "fintech compliance officer"`
 

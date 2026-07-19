@@ -10,6 +10,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- SKILL.md no longer carries CLI install instructions and explicitly forbids the host from installing transports itself: a missing CLI fails fast, and the host relays the install hint from the `providers` output or pre-flight error — installation is the user's decision. The focus-area and persona enumerations (duplicates of `focus-areas`/`personas` command output) are replaced with pointers to those commands
+- README restructured around the two opponent transports: a CLI-first quick start (zero config with an installed agent CLI), a "CLI Opponents" section, and a provider-neutral "API Opponents" section. The dedicated OpenRouter section is gone — aggregator and native keys are presented as equal options with the trade-offs left to the user
 - All CLI adapters now run their subprocess from a neutral, empty temporary directory, extending the isolation the Claude CLI adapter shipped with: project instruction files (`AGENTS.md`, `.github/copilot-instructions.md`, `CLAUDE.md`) can no longer steer the "independent" critique, and codex's workspace write access is confined to a throwaway directory instead of the caller's project. Global per-user instruction files (e.g. `~/.codex/AGENTS.md`) remain outside our control
 - Model dispatch is consolidated behind an adapter registry: `CLI_PROVIDERS` (availability, install hints, defaults) and a matching prefix→adapter table, with litellm as the single no-prefix fallback. `call_single_model` and `call_model_text` now share one dispatch point and one retry loop instead of four hand-rolled copies; validation, the providers listing, auto-detect defaults, and missing-credential hints all read the same table
 - A missing CLI binary now fails fast with the install hint instead of being retried three times with exponential backoff
@@ -26,6 +28,8 @@ All notable changes to this project will be documented in this file.
 - Gemini CLI support: the `gemini-cli/` adapter, routing, availability checks, and docs, along with related tests. Google discontinued Gemini Code Assist for individuals, so gemini-cli headless auth fails with `IneligibleTierError`. The API-key path (`gemini/` via `GEMINI_API_KEY`) is unaffected
 
 ### Fixed
+
+- `openrouter/` models now get pre-flight key validation; the prefix was missing from the validation map, so a missing `OPENROUTER_API_KEY` only surfaced as a call-time error. Docs now also explain that providers outside the table (any litellm-supported provider) work via litellm's own env-var discovery, without pre-flight validation
 
 - Added `--skip-git-repo-check` flag to Codex CLI calls for non-git directory support
 - Script paths now use dynamic lookup to work with both manual and marketplace installations
