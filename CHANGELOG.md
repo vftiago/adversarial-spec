@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Model dispatch is consolidated behind an adapter registry: `CLI_PROVIDERS` (availability, install hints, defaults) and a matching prefix→adapter table, with litellm as the single no-prefix fallback. `call_single_model` and `call_model_text` now share one dispatch point and one retry loop instead of four hand-rolled copies; validation, the providers listing, auto-detect defaults, and missing-credential hints all read the same table
+- A missing CLI binary now fails fast with the install hint instead of being retried three times with exponential backoff
+
 - Model names are no longer enumerated in code or docs: bare `codex/` now omits `--model` so the Codex CLI's own configured default is used (and is the auto-detect default, like `copilot/auto`), and provider docs show prefix syntax with a single example instead of model lists that go stale
 - `--codex-reasoning` now accepts `minimal`, which the docs already claimed but the argument parser rejected. Note: `minimal` can be rejected upstream (HTTP 400) if the Codex config enables tools like web search that require higher reasoning effort
 - Codex CLI invocation uses `--sandbox workspace-write` instead of the `--full-auto` alias, which codex 0.143.0 deprecated

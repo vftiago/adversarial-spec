@@ -10,6 +10,8 @@ from unittest.mock import patch
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from providers import CLI_PROVIDERS  # noqa: E402
+
 
 class TestCLIProviders:
     def test_providers_command(self):
@@ -615,7 +617,7 @@ class TestExportTasksDispatch:
                     return mock_call, mock_stdout.getvalue()
 
     def test_copilot_model_dispatches(self):
-        with patch("providers.COPILOT_AVAILABLE", True):
+        with patch.object(CLI_PROVIDERS["copilot/"], "available", True):
             mock_call, output = self._run_export_tasks("copilot/auto")
 
         mock_call.assert_called_once()
@@ -623,7 +625,7 @@ class TestExportTasksDispatch:
         assert json.loads(output)["tasks"][0]["title"] == "Do the thing"
 
     def test_codex_model_dispatches_with_reasoning(self):
-        with patch("providers.CODEX_AVAILABLE", True):
+        with patch.object(CLI_PROVIDERS["codex/"], "available", True):
             mock_call, output = self._run_export_tasks("codex/gpt-5.5")
 
         mock_call.assert_called_once()

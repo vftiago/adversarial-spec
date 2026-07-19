@@ -10,6 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from providers import (
+    CLI_PROVIDERS,  # noqa: E402
     load_profile,
     save_profile,
 )
@@ -176,7 +177,7 @@ class TestListProviders:
 
         from providers import list_providers
 
-        with patch("providers.CODEX_AVAILABLE", True):
+        with patch.object(CLI_PROVIDERS["codex/"], "available", True):
             with patch("sys.stdout", new_callable=StringIO) as mock_out:
                 list_providers()
                 output = mock_out.getvalue()
@@ -189,7 +190,7 @@ class TestListProviders:
 
         from providers import list_providers
 
-        with patch("providers.COPILOT_AVAILABLE", True):
+        with patch.object(CLI_PROVIDERS["copilot/"], "available", True):
             with patch("sys.stdout", new_callable=StringIO) as mock_out:
                 list_providers()
                 output = mock_out.getvalue()
@@ -278,7 +279,7 @@ class TestGetAvailableProviders:
         from providers import get_available_providers
 
         with patch.dict("os.environ", {}, clear=True):
-            with patch("providers.CODEX_AVAILABLE", True):
+            with patch.object(CLI_PROVIDERS["codex/"], "available", True):
                 available = get_available_providers()
                 provider_names = [name for name, _, _ in available]
                 assert "Codex CLI" in provider_names
@@ -292,8 +293,8 @@ class TestGetAvailableProviders:
         from providers import get_available_providers
 
         with patch.dict("os.environ", {}, clear=True):
-            with patch("providers.CODEX_AVAILABLE", False):
-                with patch("providers.COPILOT_AVAILABLE", True):
+            with patch.object(CLI_PROVIDERS["codex/"], "available", False):
+                with patch.object(CLI_PROVIDERS["copilot/"], "available", True):
                     available = get_available_providers()
                     provider_names = [name for name, _, _ in available]
                     assert "Copilot CLI" in provider_names
@@ -316,8 +317,8 @@ class TestGetDefaultModel:
         from providers import get_default_model
 
         with patch.dict("os.environ", {}, clear=True):
-            with patch("providers.CODEX_AVAILABLE", False):
-                with patch("providers.COPILOT_AVAILABLE", False):
+            with patch.object(CLI_PROVIDERS["codex/"], "available", False):
+                with patch.object(CLI_PROVIDERS["copilot/"], "available", False):
                     default = get_default_model()
                     assert default is None
 
@@ -360,17 +361,17 @@ class TestValidateModelCredentials:
     def test_validates_codex_availability(self):
         from providers import validate_model_credentials
 
-        with patch("providers.CODEX_AVAILABLE", True):
+        with patch.object(CLI_PROVIDERS["codex/"], "available", True):
             valid, invalid = validate_model_credentials(["codex/gpt-5.2-codex"])
             assert valid == ["codex/gpt-5.2-codex"]
             assert invalid == []
 
-        with patch("providers.CODEX_AVAILABLE", True):
+        with patch.object(CLI_PROVIDERS["codex/"], "available", True):
             valid, invalid = validate_model_credentials(["codex/"])
             assert valid == ["codex/"]
             assert invalid == []
 
-        with patch("providers.CODEX_AVAILABLE", False):
+        with patch.object(CLI_PROVIDERS["codex/"], "available", False):
             valid, invalid = validate_model_credentials(["codex/gpt-5.2-codex"])
             assert valid == []
             assert invalid == ["codex/gpt-5.2-codex"]
@@ -378,12 +379,12 @@ class TestValidateModelCredentials:
     def test_validates_copilot_availability(self):
         from providers import validate_model_credentials
 
-        with patch("providers.COPILOT_AVAILABLE", True):
+        with patch.object(CLI_PROVIDERS["copilot/"], "available", True):
             valid, invalid = validate_model_credentials(["copilot/claude-sonnet-4.6"])
             assert valid == ["copilot/claude-sonnet-4.6"]
             assert invalid == []
 
-        with patch("providers.COPILOT_AVAILABLE", False):
+        with patch.object(CLI_PROVIDERS["copilot/"], "available", False):
             valid, invalid = validate_model_credentials(["copilot/claude-sonnet-4.6"])
             assert valid == []
             assert invalid == ["copilot/claude-sonnet-4.6"]

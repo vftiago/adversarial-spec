@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
@@ -13,14 +14,81 @@ from prompts import FOCUS_AREAS, PERSONAS
 
 PROFILES_DIR = Path.home() / ".config" / "adversarial-spec" / "profiles"
 
-# Check if Codex CLI is available
-CODEX_AVAILABLE = shutil.which("codex") is not None
-
-# Check if Copilot CLI is available
-COPILOT_AVAILABLE = shutil.which("copilot") is not None
-
 # Default reasoning effort for Codex CLI (minimal, low, medium, high, xhigh)
 DEFAULT_CODEX_REASONING = "xhigh"
+
+
+@dataclass
+class CliProvider:
+    """Registry entry for a subscription-funded CLI transport."""
+
+    name: str  # display name, e.g. "Codex CLI"
+    auth: str  # what funds it, e.g. "ChatGPT subscription"
+    binary: str  # executable checked for availability
+    install: str  # install + login one-liner
+    default_model: str  # always-valid model string for auto-detection
+    models_help: str  # "Models: ..." line for the providers listing
+    notes: tuple[str, ...] = ()  # extra listing lines (flags etc.)
+    available: bool = field(default=False)
+
+
+# The CLI adapter registry. models.py maps the same prefixes to adapter
+# functions; everything else (validation, listing, defaults, error hints)
+# iterates this table.
+CLI_PROVIDERS: dict[str, CliProvider] = {
+    "codex/": CliProvider(
+        name="Codex CLI",
+        auth="ChatGPT subscription",
+        binary="codex",
+        install="npm install -g @openai/codex && codex login",
+        default_model="codex/",
+        models_help="Models: codex/ (the CLI's configured default), or codex/<name> for any model your ChatGPT subscription offers (run codex and use /model to list)",
+        notes=("Reasoning: --codex-reasoning (minimal, low, medium, high, xhigh)",),
+        available=shutil.which("codex") is not None,
+    ),
+    "copilot/": CliProvider(
+        name="Copilot CLI",
+        auth="Copilot subscription",
+        binary="copilot",
+        install="npm install -g @github/copilot && copilot login",
+        default_model="copilot/auto",
+        models_help="Models: copilot/auto, or any /model picker entry lowercased with hyphens (e.g. copilot/gpt-5.6-terra)",
+        available=shutil.which("copilot") is not None,
+    ),
+}
+
+# API-key providers: model prefix -> required env var. None of the CLI
+# prefixes appear here; those are validated via CLI_PROVIDERS.
+API_KEY_PREFIXES: dict[str, str] = {
+    "gpt-": "OPENAI_API_KEY",
+    "o1": "OPENAI_API_KEY",
+    "claude-": "ANTHROPIC_API_KEY",
+    "gemini/": "GEMINI_API_KEY",
+    "xai/": "XAI_API_KEY",
+    "mistral/": "MISTRAL_API_KEY",
+    "groq/": "GROQ_API_KEY",
+    "deepseek/": "DEEPSEEK_API_KEY",
+    "zhipu/": "ZHIPUAI_API_KEY",
+}
+
+
+def cli_provider_for(model: str) -> Optional[CliProvider]:
+    """Return the CLI provider whose prefix matches the model, if any."""
+    for prefix, provider in CLI_PROVIDERS.items():
+        if model.startswith(prefix):
+            return provider
+    return None
+
+
+def missing_credential_hint(model: str) -> str:
+    """One-line reason a model failed credential validation."""
+    provider = cli_provider_for(model)
+    if provider:
+        return f"requires {provider.name}: {provider.install}"
+    for prefix, key in API_KEY_PREFIXES.items():
+        if model.startswith(prefix):
+            return f"requires {key}"
+    return "unknown provider"
 
 
 def load_profile(profile_name: str) -> dict:
@@ -108,26 +176,15 @@ def list_providers():
         print(f"             Syntax: {syntax} (any model ID the provider offers)")
         print()
 
-    # Codex CLI (uses ChatGPT subscription, not API key)
-    codex_status = "[installed]" if CODEX_AVAILABLE else "[not installed]"
-    print(f"  {'Codex CLI':12} {'(ChatGPT subscription)':24} {codex_status}")
-    print(
-        "             Models: codex/ (the CLI's configured default), or codex/<name> for any model your ChatGPT subscription offers (run codex and use /model to list)"
-    )
-    print(
-        "             Reasoning: --codex-reasoning (minimal, low, medium, high, xhigh)"
-    )
-    print("             Install: npm install -g @openai/codex && codex login")
-    print()
-
-    # Copilot CLI (uses GitHub Copilot subscription, not API key)
-    copilot_status = "[installed]" if COPILOT_AVAILABLE else "[not installed]"
-    print(f"  {'Copilot CLI':12} {'(Copilot subscription)':24} {copilot_status}")
-    print(
-        "             Models: copilot/auto, or any /model picker entry lowercased with hyphens (e.g. copilot/gpt-5.6-terra)"
-    )
-    print("             Install: npm install -g @github/copilot && copilot login")
-    print()
+    # CLI transports (subscription-funded, no API key)
+    for provider in CLI_PROVIDERS.values():
+        status = "[installed]" if provider.available else "[not installed]"
+        print(f"  {provider.name:12} {'(' + provider.auth + ')':24} {status}")
+        print(f"             {provider.models_help}")
+        for note in provider.notes:
+            print(f"             {note}")
+        print(f"             Install: {provider.install}")
+        print()
 
 
 def list_focus_areas():
@@ -177,13 +234,9 @@ def get_available_providers() -> list[tuple[str, Optional[str], str]]:
         if os.environ.get(key):
             available.append((name, key, model))
 
-    # Add Codex CLI if available
-    if CODEX_AVAILABLE:
-        available.append(("Codex CLI", None, "codex/"))
-
-    # Add Copilot CLI if available
-    if COPILOT_AVAILABLE:
-        available.append(("Copilot CLI", None, "copilot/auto"))
+    for provider in CLI_PROVIDERS.values():
+        if provider.available:
+            available.append((provider.name, None, provider.default_model))
 
     return available
 
@@ -215,51 +268,22 @@ def validate_model_credentials(models: list[str]) -> tuple[list[str], list[str]]
     valid = []
     invalid = []
 
-    provider_map = {
-        "gpt-": "OPENAI_API_KEY",
-        "o1": "OPENAI_API_KEY",
-        "claude-": "ANTHROPIC_API_KEY",
-        "gemini/": "GEMINI_API_KEY",
-        "xai/": "XAI_API_KEY",
-        "mistral/": "MISTRAL_API_KEY",
-        "groq/": "GROQ_API_KEY",
-        "deepseek/": "DEEPSEEK_API_KEY",
-        "zhipu/": "ZHIPUAI_API_KEY",
-        "codex/": None,  # Uses ChatGPT subscription, not API key
-        "copilot/": None,  # Uses GitHub Copilot subscription, not API key
-    }
-
     for model in models:
-        # Check if it's a Codex model
-        if model.startswith("codex/"):
-            if CODEX_AVAILABLE:
-                valid.append(model)
-            else:
-                invalid.append(model)
+        # CLI transports validate against binary availability
+        provider = cli_provider_for(model)
+        if provider:
+            (valid if provider.available else invalid).append(model)
             continue
 
-        # Check if it's a Copilot CLI model
-        if model.startswith("copilot/"):
-            if COPILOT_AVAILABLE:
-                valid.append(model)
-            else:
-                invalid.append(model)
-            continue
-
-        # Find matching provider
+        # API providers validate against their env var; unknown prefixes are
+        # assumed to need validation later
         required_key = None
-        for prefix, key in provider_map.items():
+        for prefix, key in API_KEY_PREFIXES.items():
             if model.startswith(prefix):
                 required_key = key
                 break
 
-        # If no provider match found, assume it needs validation later
-        if required_key is None:
-            valid.append(model)
-            continue
-
-        # Check if API key is set
-        if os.environ.get(required_key):
+        if required_key is None or os.environ.get(required_key):
             valid.append(model)
         else:
             invalid.append(model)

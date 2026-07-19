@@ -24,6 +24,7 @@ from models import (
     is_o_series_model,
     load_context_files,
 )
+from providers import CLI_PROVIDERS  # noqa: E402
 
 
 class TestModelResponse:
@@ -433,14 +434,14 @@ class TestLoadContextFiles:
 
 
 class TestCallCodexModel:
-    @patch("models.CODEX_AVAILABLE", False)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", False)
     def test_raises_when_codex_unavailable(self):
         import pytest
 
         with pytest.raises(RuntimeError, match="Codex CLI not found"):
             call_codex_model("system", "user", "codex/gpt-5")
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_extracts_model_name_from_codex_prefix(self, mock_run):
         # Mutation: model.split("/", 1)[1] - verify correct extraction
@@ -455,7 +456,7 @@ class TestCallCodexModel:
         assert "gpt-5.2-codex" in cmd
         assert "codex/gpt-5.2-codex" not in cmd
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_bare_prefix_omits_model_flag(self, mock_run):
         mock_run.return_value = Mock(
@@ -467,7 +468,7 @@ class TestCallCodexModel:
         cmd = mock_run.call_args[0][0]
         assert "--model" not in cmd
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_parses_jsonl_response(self, mock_run):
         mock_run.return_value = Mock(
@@ -480,7 +481,7 @@ class TestCallCodexModel:
         assert inp == 150
         assert out == 75
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_handles_nonzero_exit_code(self, mock_run):
         import pytest
@@ -489,7 +490,7 @@ class TestCallCodexModel:
         with pytest.raises(RuntimeError, match="Codex CLI failed"):
             call_codex_model("sys", "user", "codex/model")
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_handles_no_agent_message(self, mock_run):
         import pytest
@@ -502,7 +503,7 @@ class TestCallCodexModel:
         with pytest.raises(RuntimeError, match="No agent message found"):
             call_codex_model("sys", "user", "codex/model")
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_includes_search_flag_when_enabled(self, mock_run):
         mock_run.return_value = Mock(
@@ -514,7 +515,7 @@ class TestCallCodexModel:
         cmd = mock_run.call_args[0][0]
         assert "--search" in cmd
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_timeout_raises_runtime_error(self, mock_run):
         import subprocess
@@ -525,7 +526,7 @@ class TestCallCodexModel:
         with pytest.raises(RuntimeError, match="timed out"):
             call_codex_model("sys", "user", "codex/model")
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_file_not_found_raises_runtime_error(self, mock_run):
         import pytest
@@ -534,7 +535,7 @@ class TestCallCodexModel:
         with pytest.raises(RuntimeError, match="not found in PATH"):
             call_codex_model("sys", "user", "codex/model")
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_reasoning_effort_passed_correctly(self, mock_run):
         mock_run.return_value = Mock(
@@ -547,7 +548,7 @@ class TestCallCodexModel:
         # Find -c argument and check reasoning effort
         assert any('model_reasoning_effort="high"' in str(arg) for arg in cmd)
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_skips_empty_lines_in_jsonl(self, mock_run):
         mock_run.return_value = Mock(
@@ -558,7 +559,7 @@ class TestCallCodexModel:
         response, inp, out = call_codex_model("sys", "user", "codex/model")
         assert response == "Response"
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_default_tokens_when_no_usage(self, mock_run):
         # Mutation: input_tokens = 0 -> 1, output_tokens = 0 -> 1
@@ -572,7 +573,7 @@ class TestCallCodexModel:
         assert inp == 0
         assert out == 0
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_handles_malformed_json_line(self, mock_run):
         mock_run.return_value = Mock(
@@ -583,7 +584,7 @@ class TestCallCodexModel:
         response, inp, out = call_codex_model("sys", "user", "codex/model")
         assert response == "Response"
 
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
     def test_extracts_token_counts_from_usage(self, mock_run):
         # Mutation: usage.get("input_tokens", 0) -> 1 would change this
@@ -599,14 +600,14 @@ class TestCallCodexModel:
 
 
 class TestCallCopilotCliModel:
-    @patch("models.COPILOT_AVAILABLE", False)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", False)
     def test_raises_when_copilot_unavailable(self):
         import pytest
 
         with pytest.raises(RuntimeError, match="Copilot CLI not found"):
             call_copilot_cli_model("system", "user", "copilot/claude-sonnet-4.6")
 
-    @patch("models.COPILOT_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     @patch("models.subprocess.run")
     def test_extracts_model_name_from_prefix(self, mock_run):
         mock_run.return_value = Mock(
@@ -619,7 +620,7 @@ class TestCallCopilotCliModel:
         assert "claude-sonnet-4.6" in cmd
         assert "copilot/claude-sonnet-4.6" not in " ".join(cmd[1:])
 
-    @patch("models.COPILOT_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     @patch("models.subprocess.run")
     def test_returns_response_text(self, mock_run):
         mock_run.return_value = Mock(
@@ -630,7 +631,7 @@ class TestCallCopilotCliModel:
         response = call_copilot_cli_model("sys", "user", "copilot/model")
         assert response == "Test response from Copilot"
 
-    @patch("models.COPILOT_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     @patch("models.subprocess.run")
     def test_uses_silent_flag(self, mock_run):
         mock_run.return_value = Mock(
@@ -643,7 +644,7 @@ class TestCallCopilotCliModel:
         assert "-s" in cmd
         assert "-p" in cmd
 
-    @patch("models.COPILOT_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     @patch("models.subprocess.run")
     def test_handles_nonzero_exit_code(self, mock_run):
         import pytest
@@ -652,7 +653,7 @@ class TestCallCopilotCliModel:
         with pytest.raises(RuntimeError, match="Copilot CLI failed"):
             call_copilot_cli_model("sys", "user", "copilot/model")
 
-    @patch("models.COPILOT_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     @patch("models.subprocess.run")
     def test_raises_on_empty_response(self, mock_run):
         import pytest
@@ -661,7 +662,7 @@ class TestCallCopilotCliModel:
         with pytest.raises(RuntimeError, match="No response from Copilot CLI"):
             call_copilot_cli_model("sys", "user", "copilot/model")
 
-    @patch("models.COPILOT_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     @patch("models.subprocess.run")
     def test_timeout_raises_runtime_error(self, mock_run):
         import subprocess
@@ -672,7 +673,7 @@ class TestCallCopilotCliModel:
         with pytest.raises(RuntimeError, match="timed out"):
             call_copilot_cli_model("sys", "user", "copilot/model")
 
-    @patch("models.COPILOT_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     @patch("models.subprocess.run")
     def test_file_not_found_raises_runtime_error(self, mock_run):
         import pytest
@@ -759,6 +760,27 @@ class TestCallModelText:
         result = call_model_text("copilot/auto", "prompt")
         assert result == "recovered"
         assert mock_copilot.call_count == 2
+
+
+class TestUnavailableCliFailsFast:
+    """A missing CLI binary must fail immediately, not retry with backoff."""
+
+    @patch("models.time.sleep")
+    @patch.object(CLI_PROVIDERS["codex/"], "available", False)
+    def test_call_model_text_raises_without_retries(self, mock_sleep):
+        import pytest
+
+        with pytest.raises(RuntimeError, match="Codex CLI not found"):
+            call_model_text("codex/", "prompt")
+        mock_sleep.assert_not_called()
+
+    @patch("models.time.sleep")
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", False)
+    def test_call_single_model_errors_without_retries(self, mock_sleep):
+        result = call_single_model("copilot/auto", "spec", 1, "prd")
+        assert result.error is not None
+        assert "Copilot CLI not found" in result.error
+        mock_sleep.assert_not_called()
 
 
 class TestCallSingleModel:
@@ -905,7 +927,7 @@ class TestCallSingleModel:
         assert len(user_msg) > 0
 
     @patch("models.call_codex_model")
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     def test_routes_codex_model_to_handler(self, mock_codex):
         mock_codex.return_value = ("[AGREE]\n[SPEC]spec[/SPEC]", 100, 50)
 
@@ -914,7 +936,7 @@ class TestCallSingleModel:
         assert result.model == "codex/gpt-5"
 
     @patch("models.call_codex_model")
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.time.sleep")
     def test_codex_retries_on_failure(self, mock_sleep, mock_codex):
         mock_codex.side_effect = [Exception("First fail"), ("[AGREE]", 10, 5)]
@@ -924,7 +946,7 @@ class TestCallSingleModel:
         assert result.agreed is True
 
     @patch("models.call_codex_model")
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     def test_codex_extracts_spec_from_response(self, mock_codex):
         # Mutation: extracted = extract_spec(content) -> extracted = None
         mock_codex.return_value = ("Critique\n[SPEC]Extracted spec[/SPEC]", 100, 50)
@@ -933,7 +955,7 @@ class TestCallSingleModel:
         assert result.spec == "Extracted spec"  # Must be extracted, not None
 
     @patch("models.call_codex_model")
-    @patch("models.CODEX_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.time.sleep")
     def test_codex_exponential_backoff(self, mock_sleep, mock_codex):
         # Verify codex path also uses exponential backoff
@@ -949,7 +971,7 @@ class TestCallSingleModel:
         assert calls[1][0][0] == 2.0  # Second delay
 
     @patch("models.call_copilot_cli_model")
-    @patch("models.COPILOT_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     def test_routes_copilot_model_to_handler(self, mock_copilot):
         mock_copilot.return_value = "[AGREE]\n[SPEC]spec[/SPEC]"
 
@@ -958,7 +980,7 @@ class TestCallSingleModel:
         assert result.model == "copilot/claude-sonnet-4.6"
 
     @patch("models.call_copilot_cli_model")
-    @patch("models.COPILOT_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     @patch("models.time.sleep")
     def test_copilot_retries_on_failure(self, mock_sleep, mock_copilot):
         mock_copilot.side_effect = [Exception("First fail"), "[AGREE]"]
@@ -968,7 +990,7 @@ class TestCallSingleModel:
         assert result.agreed is True
 
     @patch("models.call_copilot_cli_model")
-    @patch("models.COPILOT_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     def test_copilot_extracts_spec_from_response(self, mock_copilot):
         mock_copilot.return_value = "Critique\n[SPEC]Extracted spec[/SPEC]"
 
@@ -976,7 +998,7 @@ class TestCallSingleModel:
         assert result.spec == "Extracted spec"
 
     @patch("models.call_copilot_cli_model")
-    @patch("models.COPILOT_AVAILABLE", True)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", True)
     @patch("models.time.sleep")
     def test_copilot_exponential_backoff(self, mock_sleep, mock_copilot):
         mock_copilot.side_effect = [

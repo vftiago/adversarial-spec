@@ -36,13 +36,16 @@ from prompts import (
     get_system_prompt,
 )
 from providers import (
-    CODEX_AVAILABLE,
-    COPILOT_AVAILABLE,
+    CLI_PROVIDERS,
     DEFAULT_CODEX_REASONING,
 )
 
 MAX_RETRIES = 3
 RETRY_BASE_DELAY = 1.0  # seconds
+
+
+class ModelUnavailableError(RuntimeError):
+    """The model's CLI transport is not installed; retrying cannot help."""
 
 
 def is_o_series_model(model: str) -> bool:
@@ -246,9 +249,10 @@ def call_codex_model(
     Raises:
         RuntimeError: If Codex CLI is not available or fails
     """
-    if not CODEX_AVAILABLE:
-        raise RuntimeError(
-            "Codex CLI not found. Install with: npm install -g @openai/codex"
+    provider = CLI_PROVIDERS["codex/"]
+    if not provider.available:
+        raise ModelUnavailableError(
+            f"Codex CLI not found. Install with: {provider.install}"
         )
 
     # Extract actual model name from "codex/model" format
@@ -317,7 +321,7 @@ USER REQUEST:
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"Codex CLI timed out after {timeout}s")
     except FileNotFoundError:
-        raise RuntimeError("Codex CLI not found in PATH")
+        raise ModelUnavailableError("Codex CLI not found in PATH")
 
 
 def call_copilot_cli_model(
@@ -342,9 +346,10 @@ def call_copilot_cli_model(
     Raises:
         RuntimeError: If Copilot CLI is not available or fails
     """
-    if not COPILOT_AVAILABLE:
-        raise RuntimeError(
-            "Copilot CLI not found. Install with: npm install -g @github/copilot"
+    provider = CLI_PROVIDERS["copilot/"]
+    if not provider.available:
+        raise ModelUnavailableError(
+            f"Copilot CLI not found. Install with: {provider.install}"
         )
 
     # Extract actual model name from "copilot/model" format
@@ -388,7 +393,109 @@ USER REQUEST:
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"Copilot CLI timed out after {timeout}s")
     except FileNotFoundError:
-        raise RuntimeError("Copilot CLI not found in PATH")
+        raise ModelUnavailableError("Copilot CLI not found in PATH")
+
+
+def _codex_adapter(
+    system_prompt: str, user_message: str, model: str, timeout: int, opts: dict
+) -> tuple[str, int, int]:
+    return call_codex_model(
+        system_prompt=system_prompt,
+        user_message=user_message,
+        model=model,
+        reasoning_effort=opts.get("codex_reasoning", DEFAULT_CODEX_REASONING),
+        timeout=timeout,
+        search=opts.get("codex_search", False),
+    )
+
+
+def _copilot_adapter(
+    system_prompt: str, user_message: str, model: str, timeout: int, opts: dict
+) -> tuple[str, int, int]:
+    content = call_copilot_cli_model(
+        system_prompt=system_prompt,
+        user_message=user_message,
+        model=model,
+        timeout=timeout,
+    )
+    return content, 0, 0  # Copilot CLI doesn't report token usage
+
+
+# Prefix -> adapter returning (text, input_tokens, output_tokens). Keyed the
+# same as providers.CLI_PROVIDERS; models without a matching prefix go to
+# litellm.
+CLI_ADAPTERS = {
+    "codex/": _codex_adapter,
+    "copilot/": _copilot_adapter,
+}
+
+
+def _dispatch_model_call(
+    model: str,
+    system_prompt: str,
+    user_message: str,
+    temperature: float,
+    timeout: int,
+    opts: dict,
+) -> tuple[str, int, int]:
+    """Route one model call: CLI adapters by prefix, litellm otherwise.
+
+    Returns (text, input_tokens, output_tokens); token counts are 0 when the
+    transport doesn't report them.
+    """
+    for prefix, adapter in CLI_ADAPTERS.items():
+        if model.startswith(prefix):
+            return adapter(system_prompt, user_message, model, timeout, opts)
+
+    messages = []
+    if system_prompt:
+        messages.append({"role": "system", "content": system_prompt})
+    messages.append({"role": "user", "content": user_message})
+
+    completion_kwargs = {
+        "model": model,
+        "messages": messages,
+        "max_tokens": 8000,
+        "timeout": timeout,
+    }
+
+    # O-series models don't support custom temperature
+    if not is_o_series_model(model):
+        completion_kwargs["temperature"] = temperature
+
+    response = completion(**completion_kwargs)
+    input_tokens = response.usage.prompt_tokens if response.usage else 0
+    output_tokens = response.usage.completion_tokens if response.usage else 0
+    return response.choices[0].message.content, input_tokens, output_tokens
+
+
+def _call_with_retries(model: str, attempt_fn) -> tuple[str, int, int]:
+    """Run one model call with the shared retry policy.
+
+    Transient errors retry with exponential backoff; a missing CLI fails
+    fast since the binary won't appear between attempts.
+
+    Raises:
+        ModelUnavailableError: If the model's CLI transport is not installed.
+        RuntimeError: If the model fails after all retries.
+    """
+    last_error = None
+    for attempt in range(MAX_RETRIES):
+        try:
+            return attempt_fn()
+        except ModelUnavailableError:
+            raise
+        except Exception as e:
+            last_error = str(e)
+            if attempt < MAX_RETRIES - 1:
+                delay = RETRY_BASE_DELAY * (2**attempt)
+                print(
+                    f"Warning: {model} failed (attempt {attempt + 1}/{MAX_RETRIES}): {last_error}. Retrying in {delay:.1f}s...",
+                    file=sys.stderr,
+                )
+                time.sleep(delay)
+
+    raise RuntimeError(f"{model} failed after {MAX_RETRIES} attempts: {last_error}")
 
 
 def call_model_text(
@@ -402,63 +509,21 @@ def call_model_text(
     """
     Send a single prompt to a model and return its raw text response.
 
-    Routes CLI-transport models (codex/, copilot/) to their dedicated
-    handlers and everything else through litellm, using the same retry
-    policy as critique calls. Used by one-shot actions like export-tasks
-    so they work with every transport that critique supports.
+    Rides the same registry dispatch and retry policy as critique calls, so
+    one-shot actions like export-tasks work with every transport critique
+    supports.
 
     Raises:
-        RuntimeError: If the model fails after all retries.
+        RuntimeError: If the model is unavailable or fails after all retries.
     """
-    last_error = None
-    for attempt in range(MAX_RETRIES):
-        try:
-            if model.startswith("codex/"):
-                content, _, _ = call_codex_model(
-                    system_prompt=system_prompt,
-                    user_message=user_message,
-                    model=model,
-                    reasoning_effort=codex_reasoning,
-                    timeout=timeout,
-                )
-                return content
-            if model.startswith("copilot/"):
-                return call_copilot_cli_model(
-                    system_prompt=system_prompt,
-                    user_message=user_message,
-                    model=model,
-                    timeout=timeout,
-                )
-
-            messages = []
-            if system_prompt:
-                messages.append({"role": "system", "content": system_prompt})
-            messages.append({"role": "user", "content": user_message})
-
-            completion_kwargs = {
-                "model": model,
-                "messages": messages,
-                "max_tokens": 8000,
-                "timeout": timeout,
-            }
-
-            # O-series models don't support custom temperature
-            if not is_o_series_model(model):
-                completion_kwargs["temperature"] = temperature
-
-            response = completion(**completion_kwargs)
-            return response.choices[0].message.content
-        except Exception as e:
-            last_error = str(e)
-            if attempt < MAX_RETRIES - 1:
-                delay = RETRY_BASE_DELAY * (2**attempt)
-                print(
-                    f"Warning: {model} failed (attempt {attempt + 1}/{MAX_RETRIES}): {last_error}. Retrying in {delay:.1f}s...",
-                    file=sys.stderr,
-                )
-                time.sleep(delay)
-
-    raise RuntimeError(f"{model} failed after {MAX_RETRIES} attempts: {last_error}")
+    opts = {"codex_reasoning": codex_reasoning}
+    content, _, _ = _call_with_retries(
+        model,
+        lambda: _dispatch_model_call(
+            model, system_prompt, user_message, temperature, timeout, opts
+        ),
+    )
+    return content
 
 
 def call_single_model(
@@ -499,159 +564,37 @@ def call_single_model(
         context_section=context_section,
     )
 
-    # Route Codex CLI models to dedicated handler
-    if model.startswith("codex/"):
-        last_error = None
-        for attempt in range(MAX_RETRIES):
-            try:
-                content, input_tokens, output_tokens = call_codex_model(
-                    system_prompt=system_prompt,
-                    user_message=user_message,
-                    model=model,
-                    reasoning_effort=codex_reasoning,
-                    timeout=timeout,
-                    search=codex_search,
-                )
-                agreed = "[AGREE]" in content
-                extracted = extract_spec(content)
-
-                if not agreed and not extracted:
-                    print(
-                        f"Warning: {model} provided critique but no [SPEC] tags found. Response may be malformed.",
-                        file=sys.stderr,
-                    )
-
-                return ModelResponse(
-                    model=model,
-                    response=content,
-                    agreed=agreed,
-                    spec=extracted,
-                    input_tokens=input_tokens,
-                    output_tokens=output_tokens,
-                )
-            except Exception as e:
-                last_error = str(e)
-                if attempt < MAX_RETRIES - 1:
-                    delay = RETRY_BASE_DELAY * (2**attempt)
-                    print(
-                        f"Warning: {model} failed (attempt {attempt + 1}/{MAX_RETRIES}): {last_error}. Retrying in {delay:.1f}s...",
-                        file=sys.stderr,
-                    )
-                    time.sleep(delay)
-                else:
-                    print(
-                        f"Error: {model} failed after {MAX_RETRIES} attempts: {last_error}",
-                        file=sys.stderr,
-                    )
-
+    opts = {"codex_reasoning": codex_reasoning, "codex_search": codex_search}
+    try:
+        content, input_tokens, output_tokens = _call_with_retries(
+            model,
+            lambda: _dispatch_model_call(
+                model, system_prompt, user_message, 0.7, timeout, opts
+            ),
+        )
+    except RuntimeError as e:  # includes ModelUnavailableError
+        error_msg = str(e)
+        print(f"Error: {error_msg}", file=sys.stderr)
         return ModelResponse(
-            model=model, response="", agreed=False, spec=None, error=last_error
+            model=model, response="", agreed=False, spec=None, error=error_msg
         )
 
-    # Route Copilot CLI models to dedicated handler
-    if model.startswith("copilot/"):
-        last_error = None
-        for attempt in range(MAX_RETRIES):
-            try:
-                content = call_copilot_cli_model(
-                    system_prompt=system_prompt,
-                    user_message=user_message,
-                    model=model,
-                    timeout=timeout,
-                )
-                agreed = "[AGREE]" in content
-                extracted = extract_spec(content)
+    agreed = "[AGREE]" in content
+    extracted = extract_spec(content)
 
-                if not agreed and not extracted:
-                    print(
-                        f"Warning: {model} provided critique but no [SPEC] tags found. Response may be malformed.",
-                        file=sys.stderr,
-                    )
-
-                return ModelResponse(
-                    model=model,
-                    response=content,
-                    agreed=agreed,
-                    spec=extracted,
-                )
-            except Exception as e:
-                last_error = str(e)
-                if attempt < MAX_RETRIES - 1:
-                    delay = RETRY_BASE_DELAY * (2**attempt)
-                    print(
-                        f"Warning: {model} failed (attempt {attempt + 1}/{MAX_RETRIES}): {last_error}. Retrying in {delay:.1f}s...",
-                        file=sys.stderr,
-                    )
-                    time.sleep(delay)
-                else:
-                    print(
-                        f"Error: {model} failed after {MAX_RETRIES} attempts: {last_error}",
-                        file=sys.stderr,
-                    )
-
-        return ModelResponse(
-            model=model, response="", agreed=False, spec=None, error=last_error
+    if not agreed and not extracted:
+        print(
+            f"Warning: {model} provided critique but no [SPEC] tags found. Response may be malformed.",
+            file=sys.stderr,
         )
-
-    # Standard litellm path for all other providers
-    last_error = None
-
-    for attempt in range(MAX_RETRIES):
-        try:
-            # Build completion kwargs
-            completion_kwargs = {
-                "model": model,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_message},
-                ],
-                "max_tokens": 8000,
-                "timeout": timeout,
-            }
-
-            # O-series models don't support custom temperature
-            if not is_o_series_model(model):
-                completion_kwargs["temperature"] = 0.7
-
-            response = completion(**completion_kwargs)
-            content = response.choices[0].message.content
-            agreed = "[AGREE]" in content
-            extracted = extract_spec(content)
-
-            if not agreed and not extracted:
-                print(
-                    f"Warning: {model} provided critique but no [SPEC] tags found. Response may be malformed.",
-                    file=sys.stderr,
-                )
-
-            input_tokens = response.usage.prompt_tokens if response.usage else 0
-            output_tokens = response.usage.completion_tokens if response.usage else 0
-
-            return ModelResponse(
-                model=model,
-                response=content,
-                agreed=agreed,
-                spec=extracted,
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-            )
-        except Exception as e:
-            last_error = str(e)
-            if attempt < MAX_RETRIES - 1:
-                delay = RETRY_BASE_DELAY * (2**attempt)
-                print(
-                    f"Warning: {model} failed (attempt {attempt + 1}/{MAX_RETRIES}): {last_error}. Retrying in {delay:.1f}s...",
-                    file=sys.stderr,
-                )
-                time.sleep(delay)
-            else:
-                print(
-                    f"Error: {model} failed after {MAX_RETRIES} attempts: {last_error}",
-                    file=sys.stderr,
-                )
 
     return ModelResponse(
-        model=model, response="", agreed=False, spec=None, error=last_error
+        model=model,
+        response=content,
+        agreed=agreed,
+        spec=extracted,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
     )
 
 

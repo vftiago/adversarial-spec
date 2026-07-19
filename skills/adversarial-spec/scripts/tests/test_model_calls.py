@@ -12,6 +12,7 @@ from models import (
     call_models_parallel,
     call_single_model,
 )
+from providers import CLI_PROVIDERS  # noqa: E402
 
 
 class MockUsage:
@@ -226,7 +227,7 @@ class TestCallModelsParallel:
 
 
 class TestCodexModelPath:
-    @patch("models.CODEX_AVAILABLE", False)
+    @patch.object(CLI_PROVIDERS["codex/"], "available", False)
     def test_codex_unavailable_returns_error(self):
         result = call_single_model(
             model="codex/gpt-5.2-codex",
@@ -240,7 +241,7 @@ class TestCodexModelPath:
 
 
 class TestCopilotModelPath:
-    @patch("models.COPILOT_AVAILABLE", False)
+    @patch.object(CLI_PROVIDERS["copilot/"], "available", False)
     def test_copilot_unavailable_returns_error(self):
         result = call_single_model(
             model="copilot/claude-sonnet-4.6",

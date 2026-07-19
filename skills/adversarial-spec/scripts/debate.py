@@ -77,6 +77,7 @@ from providers import (  # noqa: E402
     list_profiles,
     list_providers,
     load_profile,
+    missing_credential_hint,
     save_profile,
     validate_model_credentials,
 )
@@ -662,35 +663,7 @@ def validate_models_before_run(models: list[str]) -> None:
     if invalid:
         print("Error: The following models lack required API keys:", file=sys.stderr)
         for model in invalid:
-            # Determine which key is needed
-            if model.startswith("gpt-") or model.startswith("o1"):
-                print(f"  - {model} (requires OPENAI_API_KEY)", file=sys.stderr)
-            elif model.startswith("claude-"):
-                print(f"  - {model} (requires ANTHROPIC_API_KEY)", file=sys.stderr)
-            elif model.startswith("gemini/"):
-                print(f"  - {model} (requires GEMINI_API_KEY)", file=sys.stderr)
-            elif model.startswith("xai/"):
-                print(f"  - {model} (requires XAI_API_KEY)", file=sys.stderr)
-            elif model.startswith("mistral/"):
-                print(f"  - {model} (requires MISTRAL_API_KEY)", file=sys.stderr)
-            elif model.startswith("groq/"):
-                print(f"  - {model} (requires GROQ_API_KEY)", file=sys.stderr)
-            elif model.startswith("deepseek/"):
-                print(f"  - {model} (requires DEEPSEEK_API_KEY)", file=sys.stderr)
-            elif model.startswith("zhipu/"):
-                print(f"  - {model} (requires ZHIPUAI_API_KEY)", file=sys.stderr)
-            elif model.startswith("codex/"):
-                print(
-                    f"  - {model} (requires Codex CLI: npm install -g @openai/codex && codex login)",
-                    file=sys.stderr,
-                )
-            elif model.startswith("copilot/"):
-                print(
-                    f"  - {model} (requires Copilot CLI: npm install -g @github/copilot && copilot login)",
-                    file=sys.stderr,
-                )
-            else:
-                print(f"  - {model} (unknown provider)", file=sys.stderr)
+            print(f"  - {model} ({missing_credential_hint(model)})", file=sys.stderr)
 
         print(
             "\nRun 'python3 debate.py providers' to see which API keys are configured.",
