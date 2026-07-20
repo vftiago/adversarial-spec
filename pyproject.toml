@@ -7,7 +7,7 @@ name = "adversarial-spec"
 version = "1.0.0"
 description = "Multi-model adversarial debate for spec refinement"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [
     {name = "vftiago"}

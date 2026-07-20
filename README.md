@@ -9,13 +9,21 @@ An agent skill (shipped as a Claude Code plugin) that iteratively refines produc
 ## Quick Start
 
 ```bash
-# 1. Add the marketplace and install the plugin (Claude Code host; see Hosts below)
+# 1. Install the skill into your host — Claude Code or Copilot CLI (see Hosts below)
+
+# Claude Code:
 claude plugin marketplace add vftiago/adversarial-spec
 claude plugin install adversarial-spec
+
+# Copilot CLI:
+git clone https://github.com/vftiago/adversarial-spec
+copilot skill add ./adversarial-spec/skills/adversarial-spec
 
 # 2. Run it — zero config if an agent CLI you subscribe to is installed (codex, copilot, claude)
 /adversarial-spec "Build a rate limiter service with Redis backend"
 ```
+
+On Copilot CLI there is no slash command — just ask for the skill by name (e.g. "use adversarial-spec to refine this spec"). Instead of `copilot skill add`, you can also drop `skills/adversarial-spec/` into a project skill directory (`.github`, `.agents`, `.claude`) or `~/.copilot/skills/`.
 
 Opponents run on the agent CLIs you're already logged into — no API keys needed. To field models from other vendors instead (or as well), set any provider's API key; see [API Opponents](#api-opponents).
 
@@ -499,8 +507,10 @@ debate.py save-profile NAME --models ... [--focus ...] [--persona ...]
 
 **Options:**
 - `--models, -m` - Comma-separated model list (auto-detects from available API keys if not specified)
-- `--doc-type, -d` - prd or tech
+- `--doc-type, -d` - prd or tech (default: tech)
+- `--round, -r` - Current round number (default: 1)
 - `--codex-reasoning` - Reasoning effort for Codex models (minimal, low, medium, high, xhigh; default: xhigh)
+- `--codex-search` - Enable web search for Codex CLI models
 - `--focus, -f` - Focus area (security, scalability, performance, ux, reliability, cost)
 - `--persona` - Professional persona
 - `--context, -c` - Context file (repeatable)
@@ -510,20 +520,30 @@ debate.py save-profile NAME --models ... [--focus ...] [--persona ...]
 - `--resume` - Resume a previous session
 - `--press, -p` - Anti-laziness check
 - `--json, -j` - JSON output
+- `--timeout` - Timeout in seconds for model API/CLI calls (default: 600)
 
 ## File Structure
 
 ```
 adversarial-spec/
 ├── .claude-plugin/
-│   └── plugin.json           # Plugin metadata
+│   ├── plugin.json           # Plugin metadata
+│   └── marketplace.json      # Marketplace listing
 ├── README.md
+├── CHANGELOG.md
+├── CONTRIBUTING.md
 ├── LICENSE
+├── pyproject.toml
 └── skills/
     └── adversarial-spec/
         ├── SKILL.md          # Skill definition and process
         └── scripts/
-            └── debate.py     # Multi-model debate orchestration
+            ├── debate.py     # CLI entry point and debate orchestration
+            ├── models.py     # Model dispatch and CLI/API adapters
+            ├── providers.py  # Provider registry and key detection
+            ├── prompts.py    # Critique prompt library
+            ├── session.py    # Session persistence and checkpointing
+            └── tests/        # Test suite
 ```
 
 ## License
