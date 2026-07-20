@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "description": "Iteratively refine product specs through multi-model debate until consensus. Claude actively participates alongside GPT, Gemini, Grok, and other models. Includes interview mode and early agreement verification.",
   "author": {
-    "name": "zscole"
+    "name": "vftiago"
   },
-  "repository": "https://github.com/zscole/adversarial-spec",
+  "repository": "https://github.com/vftiago/adversarial-spec",
   "keywords": ["spec", "prd", "technical-specification", "llm", "debate", "consensus"]
 }

@@ -10,7 +10,7 @@ An agent skill (shipped as a Claude Code plugin) that iteratively refines produc
 
 ```bash
 # 1. Add the marketplace and install the plugin (Claude Code host; see Hosts below)
-claude plugin marketplace add zscole/adversarial-spec
+claude plugin marketplace add vftiago/adversarial-spec
 claude plugin install adversarial-spec
 
 # 2. Run it — zero config if an agent CLI you subscribe to is installed (codex, copilot, claude)

@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
 authors = [
-    {name = "Zak Cole", email = "zcole@linux.com"}
+    {name = "vftiago"}
 ]
 keywords = ["llm", "specification", "debate", "adversarial", "critique"]
 classifiers = [
@@ -41,9 +41,9 @@ dev = [
 adversarial-spec = "adversarial_spec.debate:main"
 
 [project.urls]
-Homepage = "https://github.com/zscole/adversarial-spec"
-Repository = "https://github.com/zscole/adversarial-spec"
-Issues = "https://github.com/zscole/adversarial-spec/issues"
+Homepage = "https://github.com/vftiago/adversarial-spec"
+Repository = "https://github.com/vftiago/adversarial-spec"
+Issues = "https://github.com/vftiago/adversarial-spec/issues"
 
 [tool.setuptools.packages.find]
 where = ["skills"]
