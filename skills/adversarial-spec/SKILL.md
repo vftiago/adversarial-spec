@@ -57,7 +57,7 @@ Opponents reach models over two transports with different support semantics:
 
 **Codex CLI notes:**
 - Models: bare `codex/` uses the CLI's own configured default model (no name to go stale); or any entry from the interactive `/model` picker — the name is passed through to `codex --model`, and invalid names fail fast
-- Reasoning effort: `--codex-reasoning` (minimal, low, medium, high, xhigh)
+- Reasoning effort: `--codex-reasoning <effort>`, passed through verbatim (invalid values fail fast at the CLI). Omit it to let the user's codex config decide; pass `xhigh` when the user wants the deepest critiques and accepts the latency
 - Web search: `--codex-search` (enables web search for current information)
 - Critiques run from a neutral cwd, so project AGENTS.md can't steer the review and workspace writes are confined to a throwaway directory
 

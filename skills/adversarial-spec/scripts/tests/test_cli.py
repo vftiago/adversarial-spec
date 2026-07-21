@@ -630,8 +630,9 @@ class TestExportTasksDispatch:
 
         mock_call.assert_called_once()
         assert mock_call.call_args[1]["model"] == "codex/gpt-5.5"
-        # Default reasoning effort must be forwarded to the dispatch
-        assert mock_call.call_args[1]["codex_reasoning"] == "xhigh"
+        # No --codex-reasoning given: no override is forwarded, the codex
+        # CLI's own config decides
+        assert mock_call.call_args[1]["codex_reasoning"] is None
 
     def test_api_model_dispatches(self):
         with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}, clear=False):

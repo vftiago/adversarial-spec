@@ -568,6 +568,19 @@ class TestCallCodexModel:
 
     @patch.object(CLI_PROVIDERS["codex/"], "available", True)
     @patch("models.subprocess.run")
+    def test_no_reasoning_override_by_default(self, mock_run):
+        mock_run.return_value = Mock(
+            returncode=0,
+            stdout='{"type":"item.completed","item":{"type":"agent_message","text":"R"}}\n{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}',
+            stderr="",
+        )
+        call_codex_model("sys", "user", "codex/model")
+        cmd = mock_run.call_args[0][0]
+        # Without an explicit effort, the CLI's own config decides
+        assert not any("model_reasoning_effort" in str(arg) for arg in cmd)
+
+    @patch.object(CLI_PROVIDERS["codex/"], "available", True)
+    @patch("models.subprocess.run")
     def test_skips_empty_lines_in_jsonl(self, mock_run):
         mock_run.return_value = Mock(
             returncode=0,

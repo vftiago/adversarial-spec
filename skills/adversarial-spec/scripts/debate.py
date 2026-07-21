@@ -29,13 +29,10 @@ Supported providers (set corresponding API key; any model ID the provider offers
     Groq:       GROQ_API_KEY         syntax: groq/<model>
     OpenRouter: OPENROUTER_API_KEY   syntax: openrouter/<vendor>/<model>
     Codex CLI:  (ChatGPT subscription) models: codex/ (CLI's configured default), or codex/<name> from the /model picker
-                Install: npm install -g @openai/codex && codex login
-                Reasoning: --codex-reasoning xhigh (minimal, low, medium, high, xhigh)
+                Reasoning: --codex-reasoning <effort> (passed through verbatim; omit to use your codex config)
     Copilot CLI: (Copilot subscription) models: copilot/auto, or copilot/<slug>
-                Install: npm install -g @github/copilot && copilot login
                 Slug: /model picker name lowercased with hyphens (GPT-5.6 Terra -> copilot/gpt-5.6-terra)
     Claude CLI: (Claude subscription) models: claude-cli/ (CLI's configured default), or claude-cli/<name>
-                Install: npm install -g @anthropic-ai/claude-code (then run claude and /login)
                 Name: an alias (sonnet, opus, haiku) or full model name; runs isolated from CLAUDE.md context
 
 Document types:
@@ -73,7 +70,6 @@ from models import (  # noqa: E402
 )
 from prompts import EXPORT_TASKS_PROMPT, get_doc_type_name  # noqa: E402
 from providers import (  # noqa: E402
-    DEFAULT_CODEX_REASONING,
     get_default_model,
     list_focus_areas,
     list_personas,
@@ -168,9 +164,12 @@ def add_codex_arguments(parser: argparse.ArgumentParser) -> None:
     """Add Codex CLI arguments to parser."""
     parser.add_argument(
         "--codex-reasoning",
-        default=DEFAULT_CODEX_REASONING,
-        choices=["minimal", "low", "medium", "high", "xhigh"],
-        help=f"Reasoning effort for Codex CLI models (default: {DEFAULT_CODEX_REASONING})",
+        default=None,
+        help=(
+            "Reasoning effort for Codex CLI models, passed through to codex "
+            "verbatim (invalid values fail fast at the CLI). Omitted: your "
+            "codex config decides."
+        ),
     )
     parser.add_argument(
         "--codex-search",

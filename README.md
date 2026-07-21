@@ -63,6 +63,8 @@ The skill is host-agnostic: any coding agent that can run shell commands, read/w
 - The skill runs on **Claude Code** (recommended, most tested) or **GitHub Copilot CLI**. Note that the host is the CLI harness, not a model family — Copilot itself can run several LLMs, including Claude models. Other vendors' CLIs are supported as opponents, not hosts.
 - **Pick opponents that don't run on the host's own CLI or subscription.** A host/opponent pair sharing one subscription draws quota from both sides, and a long debate can exhaust it mid-run — e.g. a Copilot host should not field `copilot/` opponents, whichever models each side runs. The skill instructs the host to exclude such opponents by default.
 
+In the normal skill flow you never run `debate.py` yourself — the host does, translating plain-language requests ("focus on security", "run codex at xhigh reasoning") into the right flags. The command examples in the rest of this README serve two purposes: they show what you can ask the host for, and they work as-is if you want to run the script directly (one-off critiques, scripting, debugging).
+
 The command examples below refer to the debate script as `"$DEBATE_PY"`. Resolve it once (project-local skill directories first, then personal ones):
 
 ```bash
@@ -77,12 +79,12 @@ DEBATE_PY="$(find .claude .github .agents ~/.claude ~/.copilot ~/.agents -name d
 
 ## CLI Opponents (subscriptions, no API keys)
 
-Models prefixed with a CLI transport run through local agent CLIs on the subscription you're already logged into. Unlike the API side, this list is exhaustive — each transport is a dedicated adapter, and these three are the only ones:
+Models prefixed with a CLI transport run through local agent CLIs on the subscription you're already logged into. Installing and authenticating a CLI is between you and its vendor — this project assumes it's already on your `PATH` and logged in; a missing transport fails fast before any inference, with a hint naming what's missing. Unlike the API side, this list is exhaustive — each transport is a dedicated adapter, and these three are the only ones:
 
-| Transport   | Subscription   | Model Syntax                                 |
-|-------------|----------------|----------------------------------------------|
-| Codex CLI   | ChatGPT        | `codex/` (CLI's default), or `codex/<name>` from the `/model` picker |
-| Copilot CLI | GitHub Copilot | `copilot/auto`, or `copilot/<slug>` from the `/model` picker |
+| Transport   | Subscription   | Model Syntax                                                               |
+| ----------- | -------------- | -------------------------------------------------------------------------- |
+| Codex CLI   | ChatGPT        | `codex/` (CLI's default), or `codex/<name>` from the `/model` picker       |
+| Copilot CLI | GitHub Copilot | `copilot/auto`, or `copilot/<slug>` from the `/model` picker               |
 | Claude CLI  | Claude         | `claude-cli/` (CLI's default), or `claude-cli/<name>` (alias or full name) |
 
 Check installation status of all transports and configured keys:
@@ -95,26 +97,24 @@ python3 "$DEBATE_PY" providers
 
 [Codex CLI](https://github.com/openai/codex) allows ChatGPT Pro subscribers to use OpenAI models without separate API credits. Models prefixed with `codex/` are routed through the Codex CLI.
 
-**Setup:**
+**Usage:**
 
 ```bash
-# Install Codex CLI (requires ChatGPT Pro subscription)
-npm install -g @openai/codex
-
-# Use Codex models (prefix with codex/; bare codex/ uses the CLI's configured default)
-python3 debate.py critique --models codex/,gemini/gemini-2.0-flash < spec.md
+# Prefix with codex/; bare codex/ uses the CLI's configured default
+python3 "$DEBATE_PY" critique --models codex/,gemini/gemini-2.0-flash < spec.md
 ```
 
 **Reasoning effort:**
 
-Control how much thinking time the model uses with `--codex-reasoning`:
+`--codex-reasoning` sets how much thinking time codex models get. When the flag is omitted, no override is passed — the Codex CLI uses whatever your own `~/.codex` config specifies (or codex's stock default). `xhigh` is worth asking for whenever you can afford the extra latency — it produces materially deeper critiques. In the skill flow, just tell the host (e.g. "run codex at xhigh reasoning"). If running the script directly, pass the flag:
 
 ```bash
-# Available levels: minimal, low, medium, high, xhigh (default: xhigh)
-python3 debate.py critique --models codex/ --codex-reasoning high < spec.md
+python3 "$DEBATE_PY" critique --models codex/ --codex-reasoning xhigh < spec.md
 ```
 
-Higher reasoning effort produces more thorough analysis but uses more tokens.
+The value is passed through to codex verbatim (as `-c model_reasoning_effort="..."`), so any level your codex version supports works (currently `minimal`, `low`, `medium`, `high`, `xhigh`); an invalid value fails fast at the CLI before any inference runs.
+
+The same advice applies to your other adversaries, but the knob lives elsewhere: `--codex-reasoning` only affects `codex/` models. `copilot/` and `claude-cli/` opponents take their effort/thinking settings from their own CLI configuration, and API models run at provider defaults — so pick the strongest reasoning configuration each adversary offers where you control it. All available flags are listed in the [CLI Reference](#cli-reference).
 
 **Model names:**
 
@@ -126,15 +126,11 @@ Bare `codex/` omits the `--model` flag entirely, so the Codex CLI uses its own c
 
 [GitHub Copilot CLI](https://github.com/features/copilot/cli) allows GitHub Copilot subscribers to use OpenAI and Anthropic models without separate API credits. Models prefixed with `copilot/` are routed through the Copilot CLI in non-interactive mode.
 
-**Setup:**
+**Usage:**
 
 ```bash
-# Install Copilot CLI (requires a GitHub Copilot subscription)
-npm install -g @github/copilot
-copilot login
-
-# Use Copilot models (prefix with copilot/)
-python3 debate.py critique --models copilot/auto,gemini/gemini-2.0-flash < spec.md
+# Prefix with copilot/
+python3 "$DEBATE_PY" critique --models copilot/auto,gemini/gemini-2.0-flash < spec.md
 ```
 
 **Model names:**
@@ -154,14 +150,11 @@ Note: if Copilot CLI is your host (see [Hosts](#hosts)), don't use `copilot/` op
 
 [Claude Code](https://code.claude.com/docs/en/overview)'s CLI allows Claude subscribers to field Claude models as opponents without separate API credits — most usefully from a **non-Claude host** (e.g. Copilot CLI), so a debate can include Claude without any `ANTHROPIC_API_KEY`. Models prefixed with `claude-cli/` are routed through `claude -p` in print mode.
 
-**Setup:**
+**Usage:**
 
 ```bash
-# Install Claude Code (requires a Claude subscription; run claude and /login once)
-npm install -g @anthropic-ai/claude-code
-
-# Use Claude CLI models (prefix with claude-cli/; bare claude-cli/ uses the CLI's configured default)
-python3 debate.py critique --models claude-cli/,gemini/gemini-2.0-flash < spec.md
+# Prefix with claude-cli/; bare claude-cli/ uses the CLI's configured default
+python3 "$DEBATE_PY" critique --models claude-cli/,gemini/gemini-2.0-flash < spec.md
 ```
 
 **Model names:**
@@ -184,17 +177,17 @@ Any provider with a configured API key works — set whichever key(s) you prefer
 
 The table is also not a support boundary: it lists the providers that get pre-flight key validation, `providers`-listing status, and auto-detection. Any other [litellm-supported provider](https://docs.litellm.ai/docs/providers) works too — set the env var litellm expects for it and use litellm's model prefix (e.g. `PERPLEXITY_API_KEY` + `perplexity/<model>`); a missing key then surfaces as a call-time error instead of a pre-flight check.
 
-| Provider   | Env Var                | Model Syntax                                 |
-|------------|------------------------|----------------------------------------------|
-| OpenAI     | `OPENAI_API_KEY`       | bare model ID, e.g. `gpt-4o`                 |
-| Anthropic  | `ANTHROPIC_API_KEY`    | bare model ID, e.g. `claude-sonnet-4-20250514` |
-| Google     | `GEMINI_API_KEY`       | `gemini/<model>`                             |
-| xAI        | `XAI_API_KEY`          | `xai/<model>`                                |
-| Mistral    | `MISTRAL_API_KEY`      | `mistral/<model>`                            |
-| Groq       | `GROQ_API_KEY`         | `groq/<model>`                               |
-| OpenRouter | `OPENROUTER_API_KEY`   | `openrouter/<vendor>/<model>`                |
-| Deepseek   | `DEEPSEEK_API_KEY`     | `deepseek/<model>`                           |
-| Zhipu      | `ZHIPUAI_API_KEY`      | `zhipu/<model>`                              |
+| Provider   | Env Var              | Model Syntax                                   |
+| ---------- | -------------------- | ---------------------------------------------- |
+| OpenAI     | `OPENAI_API_KEY`     | bare model ID, e.g. `gpt-4o`                   |
+| Anthropic  | `ANTHROPIC_API_KEY`  | bare model ID, e.g. `claude-sonnet-4-20250514` |
+| Google     | `GEMINI_API_KEY`     | `gemini/<model>`                               |
+| xAI        | `XAI_API_KEY`        | `xai/<model>`                                  |
+| Mistral    | `MISTRAL_API_KEY`    | `mistral/<model>`                              |
+| Groq       | `GROQ_API_KEY`       | `groq/<model>`                                 |
+| OpenRouter | `OPENROUTER_API_KEY` | `openrouter/<vendor>/<model>`                  |
+| Deepseek   | `DEEPSEEK_API_KEY`   | `deepseek/<model>`                             |
+| Zhipu      | `ZHIPUAI_API_KEY`    | `zhipu/<model>`                                |
 
 One key is enough for a full debate: opponents can all come from a single provider, mix providers if you hold several keys, or mix freely with CLI opponents. Aggregators (e.g. OpenRouter) reach many vendors' models through one key; native keys talk to each vendor directly — trade-offs like free tiers, fees, and data governance are your call.
 
@@ -208,10 +201,11 @@ export OPENAI_API_KEY="your-key"
 export OPENAI_API_BASE="https://your-endpoint.com/v1"
 
 # Use with any model name
-python3 debate.py critique --models gpt-4o < spec.md
+python3 "$DEBATE_PY" critique --models gpt-4o < spec.md
 ```
 
 This works with:
+
 - Local LLM servers (Ollama, vLLM, text-generation-webui)
 - OpenAI-compatible providers
 - Self-hosted inference endpoints
@@ -367,6 +361,7 @@ Include existing documents for models to consider:
 ```
 
 Use cases:
+
 - Existing API documentation the new spec must integrate with
 - Database schemas the spec must work with
 - Design documents or prior specs for consistency
@@ -378,16 +373,17 @@ Long debates can crash or need to pause. Sessions save state automatically:
 
 ```bash
 # Start a named session
-echo "spec" | python3 debate.py critique --models gpt-4o --session my-feature-spec
+echo "spec" | python3 "$DEBATE_PY" critique --models gpt-4o --session my-feature-spec
 
 # Resume where you left off
-python3 debate.py critique --resume my-feature-spec
+python3 "$DEBATE_PY" critique --resume my-feature-spec
 
 # List all sessions
-python3 debate.py sessions
+python3 "$DEBATE_PY" sessions
 ```
 
 Sessions save:
+
 - Current spec state
 - Round number
 - All configuration (models, focus, persona, etc.)
@@ -426,6 +422,7 @@ When enabled, models must:
 This shifts the default from "sand off anything unusual" to "add protective detail while preserving distinctive choices."
 
 Use when:
+
 - Your spec contains intentional unconventional choices
 - You want models to challenge your ideas, not homogenize them
 - Previous rounds removed things you wanted to keep
@@ -436,16 +433,16 @@ Save frequently used configurations:
 
 ```bash
 # Create a profile
-python3 debate.py save-profile strict-security \
+python3 "$DEBATE_PY" save-profile strict-security \
   --models gpt-4o,gemini/gemini-2.0-flash \
   --focus security \
   --doc-type tech
 
 # Use a profile
-python3 debate.py critique --profile strict-security < spec.md
+python3 "$DEBATE_PY" critique --profile strict-security < spec.md
 
 # List profiles
-python3 debate.py profiles
+python3 "$DEBATE_PY" profiles
 ```
 
 Profiles are stored in `~/.config/adversarial-spec/profiles/`.
@@ -455,7 +452,7 @@ Profiles are stored in `~/.config/adversarial-spec/profiles/`.
 See exactly what changed between spec versions:
 
 ```bash
-python3 debate.py diff --previous round1.md --current round2.md
+python3 "$DEBATE_PY" diff --previous round1.md --current round2.md
 ```
 
 ### Export to Task List
@@ -463,7 +460,7 @@ python3 debate.py diff --previous round1.md --current round2.md
 Extract actionable tasks from a finalized spec:
 
 ```bash
-cat spec-output.md | python3 debate.py export-tasks --models gpt-4o --doc-type prd
+cat spec-output.md | python3 "$DEBATE_PY" export-tasks --models gpt-4o --doc-type prd
 ```
 
 Output includes title, type, priority, description, and acceptance criteria.
@@ -489,27 +486,38 @@ Debate summary includes rounds completed, cycles run, models involved, the host'
 
 ```bash
 # Core commands
-debate.py critique --models MODEL_LIST --doc-type TYPE [OPTIONS] < spec.md
-debate.py critique --resume SESSION_ID
-debate.py diff --previous OLD.md --current NEW.md
-debate.py export-tasks --models MODEL --doc-type TYPE [--json] < spec.md
+python3 "$DEBATE_PY" critique --models MODEL_LIST --doc-type TYPE [OPTIONS] < spec.md
+python3 "$DEBATE_PY" critique --resume SESSION_ID
+python3 "$DEBATE_PY" diff --previous OLD.md --current NEW.md
+python3 "$DEBATE_PY" export-tasks --models MODEL --doc-type TYPE [--json] < spec.md
 
 # Info commands
-debate.py providers      # List providers and API key status
-debate.py focus-areas    # List focus areas
-debate.py personas       # List personas
-debate.py profiles       # List saved profiles
-debate.py sessions       # List saved sessions
+python3 "$DEBATE_PY" providers      # List providers and API key status
+python3 "$DEBATE_PY" focus-areas    # List focus areas
+python3 "$DEBATE_PY" personas       # List personas
+python3 "$DEBATE_PY" profiles       # List saved profiles
+python3 "$DEBATE_PY" sessions       # List saved sessions
 
 # Profile management
-debate.py save-profile NAME --models ... [--focus ...] [--persona ...]
+python3 "$DEBATE_PY" save-profile NAME --models ... [--focus ...] [--persona ...]
+
+# Example: combined flags — mixed CLI + API opponents, max codex effort,
+# security focus, extra context, resumable session
+python3 "$DEBATE_PY" critique \
+  --models codex/,claude-cli/,xai/grok-3 \
+  --doc-type tech \
+  --codex-reasoning xhigh \
+  --focus security \
+  --context ./api.md \
+  --session my-debate < spec.md
 ```
 
 **Options:**
+
 - `--models, -m` - Comma-separated model list (auto-detects from available API keys if not specified)
 - `--doc-type, -d` - prd or tech (default: tech)
 - `--round, -r` - Current round number (default: 1)
-- `--codex-reasoning` - Reasoning effort for Codex models (minimal, low, medium, high, xhigh; default: xhigh)
+- `--codex-reasoning` - Reasoning effort for Codex models, passed through verbatim (e.g. `xhigh` — recommended for the deepest critiques). Omitted: your codex config decides
 - `--codex-search` - Enable web search for Codex CLI models
 - `--focus, -f` - Focus area (security, scalability, performance, ux, reliability, cost)
 - `--persona` - Professional persona

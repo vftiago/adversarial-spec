@@ -36,10 +36,7 @@ from prompts import (
     get_doc_type_name,
     get_system_prompt,
 )
-from providers import (
-    CLI_PROVIDERS,
-    DEFAULT_CODEX_REASONING,
-)
+from providers import CLI_PROVIDERS
 
 MAX_RETRIES = 3
 RETRY_BASE_DELAY = 1.0  # seconds
@@ -245,7 +242,7 @@ def call_codex_model(
     system_prompt: str,
     user_message: str,
     model: str,
-    reasoning_effort: str = DEFAULT_CODEX_REASONING,
+    reasoning_effort: Optional[str] = None,
     timeout: int = 600,
     search: bool = False,
 ) -> tuple[str, int, int]:
@@ -258,7 +255,8 @@ def call_codex_model(
         model: Model name after the "codex/" prefix, passed directly to
             `codex --model`. Bare "codex/" omits the flag so the CLI's own
             configured default model is used.
-        reasoning_effort: Thinking level (minimal, low, medium, high, xhigh). Default: xhigh
+        reasoning_effort: Thinking level, passed through verbatim to codex.
+            None omits the override so the CLI's own config decides.
         timeout: Timeout in seconds (default 10 minutes)
         search: Enable web search capability for Codex
 
@@ -295,7 +293,8 @@ USER REQUEST:
         ]
         if actual_model:
             cmd.extend(["--model", actual_model])
-        cmd.extend(["-c", f'model_reasoning_effort="{reasoning_effort}"'])
+        if reasoning_effort:
+            cmd.extend(["-c", f'model_reasoning_effort="{reasoning_effort}"'])
         if search:
             cmd.append("--search")
         cmd.append(full_prompt)
@@ -499,7 +498,7 @@ def _codex_adapter(
         system_prompt=system_prompt,
         user_message=user_message,
         model=model,
-        reasoning_effort=opts.get("codex_reasoning", DEFAULT_CODEX_REASONING),
+        reasoning_effort=opts.get("codex_reasoning"),
         timeout=timeout,
         search=opts.get("codex_search", False),
     )
@@ -612,7 +611,7 @@ def call_model_text(
     user_message: str,
     system_prompt: str = "",
     temperature: float = 0.3,
-    codex_reasoning: str = DEFAULT_CODEX_REASONING,
+    codex_reasoning: Optional[str] = None,
     timeout: int = 600,
 ) -> str:
     """
@@ -645,7 +644,7 @@ def call_single_model(
     persona: Optional[str] = None,
     context: Optional[str] = None,
     preserve_intent: bool = False,
-    codex_reasoning: str = DEFAULT_CODEX_REASONING,
+    codex_reasoning: Optional[str] = None,
     codex_search: bool = False,
     timeout: int = 600,
 ) -> ModelResponse:
@@ -717,7 +716,7 @@ def call_models_parallel(
     persona: Optional[str] = None,
     context: Optional[str] = None,
     preserve_intent: bool = False,
-    codex_reasoning: str = DEFAULT_CODEX_REASONING,
+    codex_reasoning: Optional[str] = None,
     codex_search: bool = False,
     timeout: int = 600,
 ) -> list[ModelResponse]:

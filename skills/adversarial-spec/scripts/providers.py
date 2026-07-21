@@ -14,9 +14,6 @@ from prompts import FOCUS_AREAS, PERSONAS
 
 PROFILES_DIR = Path.home() / ".config" / "adversarial-spec" / "profiles"
 
-# Default reasoning effort for Codex CLI (minimal, low, medium, high, xhigh)
-DEFAULT_CODEX_REASONING = "xhigh"
-
 
 @dataclass
 class CliProvider:
@@ -43,7 +40,9 @@ CLI_PROVIDERS: dict[str, CliProvider] = {
         install="npm install -g @openai/codex && codex login",
         default_model="codex/",
         models_help="Models: codex/ (the CLI's configured default), or codex/<name> for any model your ChatGPT subscription offers (run codex and use /model to list)",
-        notes=("Reasoning: --codex-reasoning (minimal, low, medium, high, xhigh)",),
+        notes=(
+            "Reasoning: --codex-reasoning <effort> (passed through verbatim; omit to use your codex config)",
+        ),
         available=shutil.which("codex") is not None,
     ),
     "copilot/": CliProvider(
