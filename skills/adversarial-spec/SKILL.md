@@ -15,7 +15,7 @@ Generate and refine specifications through iterative debate with multiple LLMs u
 The `debate.py` script lives next to this file. Resolve its path once, checking project-local skill directories first, then personal ones:
 
 ```bash
-DEBATE_PY="$(find .claude .github .agents ~/.claude ~/.copilot ~/.agents -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)"
+DEBATE_PY="$(find .claude .github .agents ~/.claude ~/.codex ~/.copilot ~/.agents -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)"
 ```
 
 The command examples below use `"$DEBATE_PY"`. Shell state does not persist between commands, so either prepend this assignment to each invocation or substitute the resolved absolute path directly.
@@ -289,11 +289,11 @@ python3 "$DEBATE_PY" providers
 
 Then present available models to the user as a multi-select question (use your harness's question tool if it has one). Build the options list based on which API keys are set.
 
-**When building the options list, exclude opponents that run through the same CLI or subscription you are running on** — they draw on the same quota, and a long debate can exhaust it mid-run. The test is the harness, not the model family: a Copilot host must not field `copilot/` opponents even if the two sides run different models. If the user explicitly asks for such an opponent, warn them about the shared quota and proceed.
+**When building the options list, exclude opponents that run through the same CLI or subscription you are running on** — they draw on the same quota, and a long debate can exhaust it mid-run. The test is the harness, not the model family: a Copilot host must not field `copilot/` opponents even if the two sides run different models, and a Codex host must not field `codex/` opponents. Watch for this when defaulting: `codex/` is a common auto-detect pick, so on a Codex host always pass an explicit `--models` list rather than letting auto-detection choose. If the user explicitly asks for such an opponent, warn them about the shared quota and proceed.
 
 **For each API provider whose key is set**, offer one option using that provider's model syntax (see the Supported Providers table). Model names are passed through verbatim, so prefer current model IDs you know of over the docs' examples, and let the user substitute any model the provider offers.
 
-**If Codex CLI is installed, include:**
+**If Codex CLI is installed, include** (subject to the shared-quota rule above — skip these when Codex is the host):
 - `codex/` - the Codex CLI's own configured default model (always valid)
 - To offer a specific model, ask the user which entries their interactive `codex` `/model` picker shows; the name is passed through to `codex --model`, and invalid names fail fast
 

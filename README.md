@@ -9,7 +9,7 @@ An agent skill (shipped as a Claude Code plugin) that iteratively refines produc
 ## Quick Start
 
 ```bash
-# 1. Install the skill into your host — Claude Code or Copilot CLI (see Hosts below)
+# 1. Install the skill into your host — Claude Code, Copilot CLI, or Codex CLI (see Hosts below)
 
 # Claude Code:
 claude plugin marketplace add vftiago/adversarial-spec
@@ -19,11 +19,15 @@ claude plugin install adversarial-spec
 git clone https://github.com/vftiago/adversarial-spec
 copilot skill add ./adversarial-spec/skills/adversarial-spec
 
+# Codex CLI:
+codex plugin marketplace add vftiago/adversarial-spec
+codex plugin add adversarial-spec@adversarial-spec
+
 # 2. Run it — zero config if an agent CLI you subscribe to is installed (codex, copilot, claude)
 /adversarial-spec "Build a rate limiter service with Redis backend"
 ```
 
-On Copilot CLI there is no slash command — just ask for the skill by name (e.g. "use adversarial-spec to refine this spec"). Instead of `copilot skill add`, you can also drop `skills/adversarial-spec/` into a project skill directory (`.github`, `.agents`, `.claude`) or `~/.copilot/skills/`.
+On Copilot CLI and Codex CLI there is no slash command — just ask for the skill by name (e.g. "use adversarial-spec to refine this spec"). Instead of `copilot skill add`, you can also drop `skills/adversarial-spec/` into a project skill directory (`.github`, `.agents`, `.claude`) or `~/.copilot/skills/`.
 
 Opponents run on the agent CLIs you're already logged into — no API keys needed. To field models from other vendors instead (or as well), set any provider's API key; see [API Opponents](#api-opponents).
 
@@ -60,15 +64,15 @@ You describe product --> Host drafts spec --> Multiple LLMs critique in parallel
 
 The skill is host-agnostic: any coding agent that can run shell commands, read/write files, and ask the user questions can drive the debate as the "host agent". The host drafts the document, runs `debate.py` for opponent critiques, synthesizes the feedback, and revises.
 
-- The skill runs on **Claude Code** (recommended, most tested) or **GitHub Copilot CLI**. Note that the host is the CLI harness, not a model family — Copilot itself can run several LLMs, including Claude models. Other vendors' CLIs are supported as opponents, not hosts.
-- **Pick opponents that don't run on the host's own CLI or subscription.** A host/opponent pair sharing one subscription draws quota from both sides, and a long debate can exhaust it mid-run — e.g. a Copilot host should not field `copilot/` opponents, whichever models each side runs. The skill instructs the host to exclude such opponents by default.
+- The skill runs on **Claude Code** (recommended, most tested), **GitHub Copilot CLI**, or **Codex CLI**. Note that the host is the CLI harness, not a model family — Copilot itself can run several LLMs, including Claude models. These three are the verified hosts; the CLI adapters they map to are the only supported opponents on the CLI side.
+- **Pick opponents that don't run on the host's own CLI or subscription.** A host/opponent pair sharing one subscription draws quota from both sides, and a long debate can exhaust it mid-run — e.g. a Copilot host should not field `copilot/` opponents, and a Codex host should not field `codex/` opponents, whichever models each side runs. Watch the Codex case in particular: `codex/` is a common auto-detect default, so on a Codex host always pass an explicit `--models` list. The skill instructs the host to exclude such opponents by default.
 
 In the normal skill flow you never run `debate.py` yourself — the host does, translating plain-language requests ("focus on security", "run codex at xhigh reasoning") into the right flags. The command examples in the rest of this README serve two purposes: they show what you can ask the host for, and they work as-is if you want to run the script directly (one-off critiques, scripting, debugging).
 
 The command examples below refer to the debate script as `"$DEBATE_PY"`. Resolve it once (project-local skill directories first, then personal ones):
 
 ```bash
-DEBATE_PY="$(find .claude .github .agents ~/.claude ~/.copilot ~/.agents -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)"
+DEBATE_PY="$(find .claude .github .agents ~/.claude ~/.codex ~/.copilot ~/.agents -name debate.py -path '*adversarial-spec*' 2>/dev/null | head -1)"
 ```
 
 ## Requirements
@@ -121,6 +125,8 @@ The same advice applies to your other adversaries, but the knob lives elsewhere:
 Bare `codex/` omits the `--model` flag entirely, so the Codex CLI uses its own configured default — always valid, with no model name to go stale. To pin a specific model, the name after the `codex/` prefix is passed directly to `codex --model`, so any model your ChatGPT subscription offers works. Run `codex` and type `/model` to see the current list; invalid names fail fast with a clear error before any inference runs.
 
 **Independence:** critiques run from a neutral working directory, so your project's `AGENTS.md` can't steer the review and codex's workspace write access is confined to an empty throwaway directory.
+
+Note: if Codex CLI is your host (see [Hosts](#hosts)), don't use `codex/` opponents — they share the host's subscription quota, and `codex/` is a common auto-detect default, so pass an explicit `--models` list.
 
 ### Copilot CLI Support
 
