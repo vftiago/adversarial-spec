@@ -78,4 +78,4 @@ Types:
 - `docs`: Documentation changes
 - `chore`: Build, CI, dependency updates
 
-Example: `feat: add bedrock integration for enterprise deployments`
+Example: `feat: add a round cap to the debate session`

@@ -275,8 +275,8 @@ def validate_model_credentials(models: list[str]) -> tuple[list[str], list[str]]
     Returns:
         Tuple of (valid_models, invalid_models) where invalid_models lack credentials.
     """
-    valid = []
-    invalid = []
+    valid: list[str] = []
+    invalid: list[str] = []
 
     for model in models:
         # CLI transports validate against binary availability

@@ -2,4 +2,3 @@ pytest==8.4.2
 pytest-cov==7.0.0
 ruff==0.14.11
 mypy==1.19.1
-types-requests==2.32.4.20260107

@@ -40,9 +40,10 @@ Document types:
     tech  - Technical Specification / Architecture Document (engineering focus)
 
 Exit codes:
-    0 - Success
-    1 - API error
-    2 - Missing API key or config error
+    0 - Ran (per-model errors are reported in the output, check all_agreed)
+    1 - Usage or input error
+    2 - Missing credentials or session
+    3 - Round cap reached without convergence (no models called)
 """
 
 from __future__ import annotations

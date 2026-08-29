@@ -2,18 +2,8 @@
 
 
 def pre_mutation(context):
-    """Skip mutations on configuration constants and logging statements."""
+    """Skip mutations on configuration constants and informational output."""
     line = context.current_source_line.strip()
-
-    # Skip logger initialization
-    if line.startswith("logger = "):
-        context.skip = True
-        return
-
-    # Skip logger calls
-    if line.startswith("logger."):
-        context.skip = True
-        return
 
     # Skip print statements (usually just informational output)
     if line.startswith("print(") or "print(" in line:
@@ -101,10 +91,3 @@ def pre_mutation(context):
             if line.startswith('"') or "CRITICAL FOCUS" in line:
                 context.skip = True
                 return
-
-    # Skip model name constants in models.py
-    if context.filename == "models.py":
-        # Skip ALLOWED_CODEX_MODELS entries
-        if context.current_line_index > 300 and line.startswith('"'):
-            context.skip = True
-            return

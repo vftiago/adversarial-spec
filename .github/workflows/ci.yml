@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
-    branches: [main]
+    branches: [main, master]
 
 jobs:
   lint:
@@ -37,7 +37,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install dependencies
-        run: pip install mypy litellm types-requests
+        run: pip install mypy litellm
 
       - name: Run mypy
         run: mypy --explicit-package-bases skills/adversarial-spec/scripts/*.py --ignore-missing-imports --no-error-summary

@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Migration notes for the round cap: the cap also applies to sessionless calls — `--round 6` with the default cap of 5 exits 3 without calling any model, so scripts that tracked rounds themselves must pass `--max-rounds`. Pre-existing session files carry their stored `round` into the new cap (they load with `max_rounds` = 5); start a fresh session ID for a new debate. Flags removed earlier in this cycle (`--telegram`, `--poll-timeout`, `--rounds`, `--show-cost`, `--region`, the `bedrock` action, `gemini-cli/` models) now fail at argument parsing with exit 2
 - Text output shows `Round r/N` and marks the final round; when a model agrees, its notes (press verification or final-round non-blocking notes) are printed above `[AGREE]` instead of being hidden. JSON output gains `max_rounds`, `final_round`, and `cap_reached`
 - Session history entries now record a summary of each model's critique, so the cap message can say what is unresolved
 - README's API Opponents section now says where keys come from — the process environment (`export` in a shell profile, or direnv for per-project scoping) — and states explicitly that a project `.env` file is not read, which previously had to be inferred

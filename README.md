@@ -547,7 +547,7 @@ python3 "$DEBATE_PY" critique \
 - `--json, -j` - JSON output
 - `--timeout` - Timeout in seconds for model API/CLI calls (default: 600)
 
-**Exit codes:** `0` ran, `1` usage/input error, `2` missing credentials or session, `3` round cap reached without convergence (no models called).
+**Exit codes:** `0` ran, `1` usage/input error, `2` missing credentials or session, `3` round cap reached without convergence (no models called). The cap applies with or without a session: a sessionless `--round N` above `--max-rounds` (default 5) also exits 3.
 
 ## File Structure
 
