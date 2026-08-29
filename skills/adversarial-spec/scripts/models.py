@@ -21,7 +21,12 @@ try:
     from litellm import completion
 
     litellm.suppress_debug_info = True
-except ImportError:
+except ModuleNotFoundError as e:
+    if e.name != "litellm":
+        # litellm is installed but one of its imports failed (e.g. a version
+        # that needs a newer Python). Surface the real error, not a false
+        # "not installed" message.
+        raise
     print(
         "Error: litellm package not installed. Run: pip install litellm",
         file=sys.stderr,
