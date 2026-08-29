@@ -69,31 +69,23 @@ Opponents reach models over two transports with different support semantics:
 - Models: bare `claude-cli/` uses the CLI's own configured default model; or an alias (`sonnet`, `opus`, `haiku`) or full model name passed through to `claude --model`. Unknown or plan-gated models fail fast before any inference.
 - Critiques run isolated (neutral cwd, settings and tools disabled) so project CLAUDE.md/AGENTS.md context can't leak into the independent review
 - Mainly useful on non-Claude hosts: a Claude Code host fielding `claude-cli/` opponents would spend its own quota
+- If `ANTHROPIC_API_KEY` is exported, Claude CLI uses it instead of the login (see Auth Precedence below): critiques bill the key, and a bad key hangs to the timeout
 
 Run `python3 "$DEBATE_PY" providers` to see which transports are installed and which keys are set; its output (and the pre-flight error for a missing transport) includes install instructions to relay to the user.
 
-## Troubleshooting Auth Conflicts (Claude Code host)
+## Auth Precedence: Exported API Keys vs CLI Logins
 
-If you see an error about "Both a token (claude.ai) and an API key (ANTHROPIC_API_KEY) are set":
+Opponent CLIs inherit the environment `debate.py` runs in. If a user exports a vendor's API key for litellm opponents and also fields that vendor's CLI as an opponent, the CLI may pick the key over its login. Verified behavior:
 
-This conflict occurs when:
-- Claude Code is logged in with `claude /login` (uses claude.ai token)
-- AND you have `ANTHROPIC_API_KEY` set in your environment
+| CLI | Env var | Behavior when the var is set |
+|-----|---------|------------------------------|
+| Claude CLI (`claude-cli/`) | `ANTHROPIC_API_KEY` | **Key takes precedence over the claude.ai login** (claude 2.1.x prints a warning, not an error). Critiques bill the API key, not the subscription — which defeats the point of `claude-cli/`. An invalid or expired key does not fail fast: the call hangs until `--timeout`. |
+| Codex CLI (`codex/`) | `OPENAI_API_KEY` | Login state is used; the key is ignored. |
+| Copilot CLI (`copilot/`) | `GH_TOKEN`, `GITHUB_TOKEN`, `COPILOT_GITHUB_TOKEN` | Login state is used; a bogus token is ignored. No per-token billing mode exists. |
 
-**Resolution:**
-1. **To use claude.ai token**: Remove or unset `ANTHROPIC_API_KEY` from your environment
-   ```bash
-   unset ANTHROPIC_API_KEY
-   # Or remove from ~/.bashrc, ~/.zshrc, etc.
-   ```
+**What to do:** if `ANTHROPIC_API_KEY` is set and the user selects `claude-cli/` opponents, tell the user before running: either unset the key for this run (`env -u ANTHROPIC_API_KEY python3 "$DEBATE_PY" ...`) or use Anthropic API model names (`claude-sonnet-4-...`) instead of `claude-cli/` so the billing is what they expect. If a `claude-cli/` opponent times out with no other explanation, check for this variable first.
 
-2. **To use API key**: Sign out of claude.ai
-   ```bash
-   claude /logout
-   # Say "No" to the API key approval if prompted before login
-   ```
-
-The adversarial-spec plugin works with either authentication method. Choose whichever fits your workflow.
+The same precedence applies to Claude Code as the *host*: with `ANTHROPIC_API_KEY` exported, the host itself runs on the key rather than the claude.ai login. Older versions reported this as an error ("Both a token and an API key are set"); current versions warn and proceed with the key.
 
 ## Document Types
 

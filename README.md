@@ -177,6 +177,8 @@ Models your plan doesn't include fail fast with a clear error before any inferen
 
 Note: if Claude Code is your host (see [Hosts](#hosts)), don't use `claude-cli/` opponents — they share the host's subscription quota.
 
+**Exported `ANTHROPIC_API_KEY`:** opponent CLIs inherit your environment, and Claude CLI gives an exported `ANTHROPIC_API_KEY` precedence over your claude.ai login (verified on claude 2.1.x — a warning, not an error). If you set the key for API opponents and also use `claude-cli/`, those critiques bill the key rather than your subscription, and an invalid key hangs until `--timeout` instead of failing fast. Unset it for the run (`env -u ANTHROPIC_API_KEY python3 "$DEBATE_PY" ...`) or use Anthropic API model names instead. Codex and Copilot are unaffected: both use their login state even when `OPENAI_API_KEY` or a GitHub token is exported.
+
 ## API Opponents
 
 Any provider with a configured API key works — set whichever key(s) you prefer; none is ranked above another. Keys are read from the process environment: `export` them in your shell profile, or scope them per project with a tool like [direnv](https://direnv.net/). A `.env` file in the project is **not** read. Model IDs are passed through verbatim, so any model the provider offers works. The table shows the prefix syntax, not a list of supported models.
