@@ -46,13 +46,29 @@ class ModelUnavailableError(RuntimeError):
     """The model's CLI transport is not installed; retrying cannot help."""
 
 
-def _run_cli(cmd: list[str], timeout: int) -> subprocess.CompletedProcess:
-    """Run a CLI adapter subprocess from a neutral, empty temp cwd.
+API_KEY_SUFFIX = "_API_KEY"
 
-    Keeps project instruction files (CLAUDE.md, AGENTS.md,
-    copilot-instructions.md) out of the "independent" critique and confines
-    any workspace writes to a throwaway directory. Global per-user
-    instruction files (e.g. ~/.codex/AGENTS.md) are outside our control.
+
+def _cli_env() -> dict[str, str]:
+    """Build the environment for CLI adapter subprocesses.
+
+    Drops every ``*_API_KEY`` variable: opponent CLIs authenticate from their
+    own login state (~/.codex, ~/.copilot, ~/.claude) and never need our
+    provider keys. Matching on the suffix rather than a fixed list means keys
+    for unlisted litellm providers are stripped too.
+    """
+    return {k: v for k, v in os.environ.items() if not k.endswith(API_KEY_SUFFIX)}
+
+
+def _run_cli(cmd: list[str], timeout: int) -> subprocess.CompletedProcess:
+    """Run a CLI adapter subprocess isolated from the host project.
+
+    Runs from a neutral, empty temp cwd so project instruction files
+    (CLAUDE.md, AGENTS.md, copilot-instructions.md) stay out of the
+    "independent" critique and any workspace writes land in a throwaway
+    directory, and with API keys stripped from the environment. Global
+    per-user instruction files (e.g. ~/.codex/AGENTS.md) are outside our
+    control.
     """
     with tempfile.TemporaryDirectory(prefix="adversarial-spec-") as neutral_cwd:
         return subprocess.run(
@@ -61,6 +77,7 @@ def _run_cli(cmd: list[str], timeout: int) -> subprocess.CompletedProcess:
             text=True,
             timeout=timeout,
             cwd=neutral_cwd,
+            env=_cli_env(),
         )
 
 

@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import pytest
+
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
@@ -11,6 +13,7 @@ from models import (
     MAX_RETRIES,
     RETRY_BASE_DELAY,
     ModelResponse,
+    _cli_env,
     call_claude_cli_model,
     call_codex_model,
     call_copilot_cli_model,
@@ -934,6 +937,60 @@ class TestCallModelText:
         result = call_model_text("copilot/auto", "prompt")
         assert result == "recovered"
         assert mock_copilot.call_count == 2
+
+
+class TestCliEnvIsolation:
+    """CLI adapter subprocesses must never see our provider API keys."""
+
+    def test_strips_api_key_variables(self, monkeypatch):
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-secret")
+        monkeypatch.setenv("SOME_UNLISTED_PROVIDER_API_KEY", "x")
+        monkeypatch.setenv("HOME", "/home/test")
+        monkeypatch.setenv("PATH", "/usr/bin")
+        env = _cli_env()
+        assert "OPENAI_API_KEY" not in env
+        assert "SOME_UNLISTED_PROVIDER_API_KEY" not in env
+        assert env["HOME"] == "/home/test"
+        assert env["PATH"] == "/usr/bin"
+
+    def test_suffix_match_only(self, monkeypatch):
+        # Only the *_API_KEY suffix is stripped; unrelated names survive so
+        # CLI auth (file-based under HOME) and PATH lookup keep working.
+        monkeypatch.setenv("API_KEY_SUFFIX_DECOY", "keep")
+        env = _cli_env()
+        assert env["API_KEY_SUFFIX_DECOY"] == "keep"
+
+    @pytest.mark.parametrize(
+        ("prefix", "call", "stdout"),
+        [
+            (
+                "codex/",
+                lambda: call_codex_model("sys", "user", "codex/model"),
+                '{"type":"item.completed","item":{"type":"agent_message","text":"R"}}\n{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}',
+            ),
+            (
+                "copilot/",
+                lambda: call_copilot_cli_model("sys", "user", "copilot/model"),
+                "R",
+            ),
+            (
+                "claude-cli/",
+                lambda: call_claude_cli_model("sys", "user", "claude-cli/model"),
+                "R",
+            ),
+        ],
+    )
+    def test_adapters_pass_stripped_env(self, monkeypatch, prefix, call, stdout):
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-secret")
+        with (
+            patch.object(CLI_PROVIDERS[prefix], "available", True),
+            patch("models.subprocess.run") as mock_run,
+        ):
+            mock_run.return_value = Mock(returncode=0, stdout=stdout, stderr="")
+            call()
+            env = mock_run.call_args[1]["env"]
+        assert "OPENAI_API_KEY" not in env
+        assert "PATH" in env
 
 
 class TestUnavailableCliFailsFast:

@@ -124,7 +124,7 @@ The same advice applies to your other adversaries, but the knob lives elsewhere:
 
 Bare `codex/` omits the `--model` flag entirely, so the Codex CLI uses its own configured default — always valid, with no model name to go stale. To pin a specific model, the name after the `codex/` prefix is passed directly to `codex --model`, so any model your ChatGPT subscription offers works. Run `codex` and type `/model` to see the current list; invalid names fail fast with a clear error before any inference runs.
 
-**Independence:** critiques run from a neutral working directory, so your project's `AGENTS.md` can't steer the review and codex's workspace write access is confined to an empty throwaway directory.
+**Independence:** critiques run from a neutral working directory with all `*_API_KEY` variables stripped from the environment, so your project's `AGENTS.md` can't steer the review, codex's workspace write access is confined to an empty throwaway directory, and the codex process never sees your provider keys (it authenticates from its own login state).
 
 Note: if Codex CLI is your host (see [Hosts](#hosts)), don't use `codex/` opponents — they share the host's subscription quota, and `codex/` is a common auto-detect default, so pass an explicit `--models` list.
 
@@ -148,7 +148,7 @@ The name after the `copilot/` prefix is passed directly to `copilot --model`, so
 
 Invalid names fail fast with `Model "..." is not available` before any inference runs, so no quota is consumed.
 
-**Independence:** critiques run from a neutral working directory, so your project's `.github/copilot-instructions.md` (or `AGENTS.md`) can't steer the review.
+**Independence:** critiques run from a neutral working directory with all `*_API_KEY` variables stripped from the environment, so your project's `.github/copilot-instructions.md` (or `AGENTS.md`) can't steer the review and the copilot process never sees your provider keys (it authenticates from its own login state).
 
 Note: if Copilot CLI is your host (see [Hosts](#hosts)), don't use `copilot/` opponents — they share the host's subscription quota.
 
@@ -173,7 +173,7 @@ The name after the `claude-cli/` prefix is passed directly to `claude --model`:
 
 Models your plan doesn't include fail fast with a clear error before any inference runs (e.g. some plans don't offer every model).
 
-**Independence:** the critique runs isolated from your local Claude Code context — from a neutral working directory, with settings and tools disabled — so project CLAUDE.md/AGENTS.md files can't leak into the "independent" review.
+**Independence:** the critique runs isolated from your local Claude Code context — from a neutral working directory, with settings and tools disabled, and all `*_API_KEY` variables stripped from the environment — so project CLAUDE.md/AGENTS.md files can't leak into the "independent" review and the claude process never sees your provider keys (it authenticates from its own login state).
 
 Note: if Claude Code is your host (see [Hosts](#hosts)), don't use `claude-cli/` opponents — they share the host's subscription quota.
 
