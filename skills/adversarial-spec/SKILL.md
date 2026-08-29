@@ -59,15 +59,15 @@ Opponents reach models over two transports with different support semantics:
 - Models: bare `codex/` uses the CLI's own configured default model (no name to go stale); or any entry from the interactive `/model` picker — the name is passed through to `codex --model`, and invalid names fail fast
 - Reasoning effort: `--codex-reasoning <effort>`, passed through verbatim (invalid values fail fast at the CLI). Omit it to let the user's codex config decide; pass `xhigh` when the user wants the deepest critiques and accepts the latency
 - Web search: `--codex-search` (enables web search for current information)
-- Critiques run from a neutral cwd with API keys stripped from the environment, so project AGENTS.md can't steer the review, workspace writes are confined to a throwaway directory, and the codex subprocess never sees your provider keys
+- Critiques run from a neutral cwd, so project AGENTS.md can't steer the review and workspace writes are confined to a throwaway directory
 
 **Copilot CLI notes:**
 - Models: `auto` (always valid), or any entry from the interactive `/model` picker — lowercase the display name, hyphens for spaces (e.g. GPT-5.6 Terra -> `gpt-5.6-terra`). There is no non-interactive model listing; invalid names fail fast without consuming quota.
-- Critiques run from a neutral cwd with API keys stripped from the environment, so project copilot-instructions.md/AGENTS.md can't steer the review and the copilot subprocess never sees your provider keys
+- Critiques run from a neutral cwd, so project copilot-instructions.md/AGENTS.md can't steer the review
 
 **Claude CLI notes:**
 - Models: bare `claude-cli/` uses the CLI's own configured default model; or an alias (`sonnet`, `opus`, `haiku`) or full model name passed through to `claude --model`. Unknown or plan-gated models fail fast before any inference.
-- Critiques run isolated (neutral cwd, settings and tools disabled, API keys stripped from the environment) so project CLAUDE.md/AGENTS.md context can't leak into the independent review and the claude subprocess never sees your provider keys
+- Critiques run isolated (neutral cwd, settings and tools disabled) so project CLAUDE.md/AGENTS.md context can't leak into the independent review
 - Mainly useful on non-Claude hosts: a Claude Code host fielding `claude-cli/` opponents would spend its own quota
 
 Run `python3 "$DEBATE_PY" providers` to see which transports are installed and which keys are set; its output (and the pre-flight error for a missing transport) includes install instructions to relay to the user.
