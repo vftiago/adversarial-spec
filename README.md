@@ -235,7 +235,7 @@ You will be prompted for:
 1. **Document type**: PRD (business/product focus) or tech spec (engineering focus)
 2. **Interview mode**: Optional in-depth requirements gathering session
 3. **Opponent models**: Multi-select from the transports you have available
-4. **Maximum rounds per cycle**: Cap on debate rounds before the host stops and asks how to proceed (default: 5)
+4. **Round cap per cycle**: Hard limit on debate rounds (default: 5), enforced by `debate.py` itself. On the last allowed round opponents switch to final-round mode — agree unless something is factually wrong, contradictory, or unimplementable. If the debate still hasn't converged, the host stops, shows you the unresolved objections, and only continues if you explicitly grant more rounds. A general "until convergence" instruction does not override the cap
 
 More models = more perspectives = stricter convergence.
 
@@ -378,11 +378,18 @@ Use cases:
 Long debates can crash or need to pause. Sessions save state automatically:
 
 ```bash
-# Start a named session
+# Start a named session (round 1, cap 5 by default)
 echo "spec" | python3 "$DEBATE_PY" critique --models gpt-4o --session my-feature-spec
 
-# Resume where you left off
+# Next round: same session, revised spec — the round number advances automatically
+echo "revised spec" | python3 "$DEBATE_PY" critique --models gpt-4o --session my-feature-spec
+
+# Resume after a crash (uses the stored spec)
 python3 "$DEBATE_PY" critique --resume my-feature-spec
+
+# Past the cap the script refuses (exit 3) and lists unresolved objections;
+# grant more rounds by raising the cap on the same session
+echo "spec" | python3 "$DEBATE_PY" critique --models gpt-4o --session my-feature-spec --max-rounds 8
 
 # List all sessions
 python3 "$DEBATE_PY" sessions
@@ -391,9 +398,11 @@ python3 "$DEBATE_PY" sessions
 Sessions save:
 
 - Current spec state
-- Round number
+- Round number and round cap
 - All configuration (models, focus, persona, etc.)
-- History of previous rounds
+- History of previous rounds, with a summary of each model's objection
+
+Sessions are what make the round cap enforceable: the host is instructed to pass `--session` on every call, so a host that keeps looping "until convergence" is stopped by the engine, not by prose.
 
 Sessions are stored in `~/.config/adversarial-spec/sessions/`.
 
@@ -522,7 +531,9 @@ python3 "$DEBATE_PY" critique \
 
 - `--models, -m` - Comma-separated model list (auto-detects from available API keys if not specified)
 - `--doc-type, -d` - prd or tech (default: tech)
-- `--round, -r` - Current round number (default: 1)
+- `--round, -r` - Override the round number (default: continues from the session, else 1)
+- `--max-rounds` - Hard round cap for the session (default: 5); raise it on the same session to grant more rounds
+- `--converge` - Final-round mode: agree unless factually wrong, contradictory, or unimplementable (automatic on the last allowed round)
 - `--codex-reasoning` - Reasoning effort for Codex models, passed through verbatim (e.g. `xhigh` — recommended for the deepest critiques). Omitted: your codex config decides
 - `--codex-search` - Enable web search for Codex CLI models
 - `--focus, -f` - Focus area (security, scalability, performance, ux, reliability, cost)
@@ -530,11 +541,13 @@ python3 "$DEBATE_PY" critique \
 - `--context, -c` - Context file (repeatable)
 - `--profile` - Load saved profile
 - `--preserve-intent` - Require justification for removals
-- `--session, -s` - Session ID for persistence and checkpointing
+- `--session, -s` - Session ID for persistence, checkpointing, and round counting (reuse to continue)
 - `--resume` - Resume a previous session
 - `--press, -p` - Anti-laziness check
 - `--json, -j` - JSON output
 - `--timeout` - Timeout in seconds for model API/CLI calls (default: 600)
+
+**Exit codes:** `0` ran, `1` usage/input error, `2` missing credentials or session, `3` round cap reached without convergence (no models called).
 
 ## File Structure
 

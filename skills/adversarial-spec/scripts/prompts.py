@@ -262,6 +262,32 @@ If you genuinely agree after careful review, output:
 2. [AGREE] on its own line
 3. The final spec between [SPEC] and [/SPEC] tags"""
 
+CONVERGE_PROMPT_TEMPLATE = """This is round {round} of adversarial spec development — the FINAL round allowed for this debate.
+
+Here is the current {doc_type_name}:
+
+{spec}
+
+{context_section}
+{focus_section}
+**FINAL ROUND: the goal now is to close the debate well — neither to keep polishing nor to rubber-stamp.**
+
+The bar for blocking is high: the question is not "could this document be better?" (it always could) but "would an engineer building from it produce something wrong or get stuck?" Only three kinds of problem still block agreement. Work through this checklist explicitly, quoting the document, before you give any verdict:
+
+1. CONTRADICTIONS — pairs of statements in the document that cannot both be true (e.g. one section says data is kept forever, another says it is purged). Quote both statements, or write NONE.
+2. FACTUAL ERRORS — claims about technology, protocols, standards, or math that are wrong. Quote and correct, or write NONE.
+3. UNIMPLEMENTABLE — a requirement that is impossible to satisfy as written (e.g. two hard constraints that cannot be met together), or whose intended behavior cannot be determined even after reading the whole document. Missing detail that a competent engineer would fill in with a conventional default — exact error body formats, header names, the contract of an internal service the document merely references, cache-invalidation mechanics — is NOT unimplementable; it belongs under non-blocking notes. Quote, or write NONE.
+
+Then decide:
+- If ANY item is not NONE, it is blocking: explain the fix, revise the document, and output the revised document between [SPEC] and [/SPEC] tags. Do NOT output [AGREE].
+- If ALL three are NONE, output [AGREE]. Stylistic preferences, optional improvements, "nice to have" additions, and points you already raised in earlier rounds do NOT justify withholding agreement — list them under "Non-blocking notes" and agree anyway.
+
+Format when agreeing:
+1. The checklist (all three NONE)
+2. Non-blocking notes (if any)
+3. [AGREE] on its own line
+4. The final document between [SPEC] and [/SPEC] tags"""
+
 EXPORT_TASKS_PROMPT = """Analyze this {doc_type_name} and extract all actionable tasks.
 
 Document:

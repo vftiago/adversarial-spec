@@ -25,6 +25,7 @@ class SessionState:
     focus: Optional[str] = None
     persona: Optional[str] = None
     preserve_intent: bool = False
+    max_rounds: int = 5
     created_at: str = ""
     updated_at: str = ""
     history: list = field(default_factory=list)
@@ -37,6 +38,29 @@ class SessionState:
         if not path.resolve().is_relative_to(SESSIONS_DIR.resolve()):
             raise ValueError(f"Invalid session ID: {self.session_id}")
         path.write_text(json.dumps(asdict(self), indent=2))
+
+    @staticmethod
+    def exists(session_id: str) -> bool:
+        """Return True if a session with this ID has been saved."""
+        path = SESSIONS_DIR / f"{session_id}.json"
+        if not path.resolve().is_relative_to(SESSIONS_DIR.resolve()):
+            raise ValueError(f"Invalid session ID: {session_id}")
+        return path.exists()
+
+    def unresolved(self) -> list[dict]:
+        """Objections still open after the most recent round.
+
+        Returns one ``{"model", "summary"}`` entry per model that did not
+        agree in the last recorded round (errors excluded).
+        """
+        if not self.history:
+            return []
+        last = self.history[-1]
+        return [
+            {"model": m["model"], "summary": m.get("summary", "")}
+            for m in last.get("models", [])
+            if not m.get("agreed") and not m.get("error")
+        ]
 
     @classmethod
     def load(cls, session_id: str) -> "SessionState":

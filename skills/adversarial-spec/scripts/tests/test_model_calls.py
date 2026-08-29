@@ -252,3 +252,35 @@ class TestCopilotModelPath:
 
         assert result.error is not None
         assert "Copilot CLI not found" in result.error
+
+
+class TestConvergeTemplateSelection:
+    @patch("models.completion")
+    def test_converge_selects_final_round_prompt(self, mock_completion):
+        mock_completion.return_value = MockResponse("[AGREE]\n[SPEC]\n# S\n[/SPEC]")
+        call_single_model("gpt-4o", "# S", 5, "tech", converge=True)
+        user_msg = mock_completion.call_args[1]["messages"][1]["content"]
+        assert "FINAL round" in user_msg
+        assert "Non-blocking notes" in user_msg
+
+    @patch("models.completion")
+    def test_press_takes_precedence_over_converge(self, mock_completion):
+        mock_completion.return_value = MockResponse("[AGREE]\n[SPEC]\n# S\n[/SPEC]")
+        call_single_model("gpt-4o", "# S", 5, "tech", press=True, converge=True)
+        user_msg = mock_completion.call_args[1]["messages"][1]["content"]
+        assert "confirm your agreement" in user_msg
+        assert "FINAL round" not in user_msg
+
+    @patch("models.completion")
+    def test_default_is_review_prompt(self, mock_completion):
+        mock_completion.return_value = MockResponse("[AGREE]\n[SPEC]\n# S\n[/SPEC]")
+        call_single_model("gpt-4o", "# S", 1, "tech")
+        user_msg = mock_completion.call_args[1]["messages"][1]["content"]
+        assert "FINAL round" not in user_msg
+        assert "Review this document according to your criteria" in user_msg
+
+    @patch("models.call_single_model")
+    def test_parallel_forwards_converge(self, mock_single):
+        mock_single.return_value = ModelResponse("m", "[AGREE]", True, "# S")
+        call_models_parallel(["m"], "# S", 5, "tech", converge=True)
+        assert mock_single.call_args.args[-1] is True

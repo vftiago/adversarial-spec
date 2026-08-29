@@ -283,3 +283,23 @@ class TestFocusAreaStringIntegrity:
             assert content.strip().startswith("**CRITICAL FOCUS"), (
                 f"Focus area {name} should start with CRITICAL FOCUS"
             )
+
+
+class TestConvergePrompt:
+    def test_converge_template_formats_and_demands_agree(self):
+        from prompts import CONVERGE_PROMPT_TEMPLATE
+
+        text = CONVERGE_PROMPT_TEMPLATE.format(
+            round=5,
+            doc_type_name="Technical Specification",
+            spec="# S",
+            context_section="",
+            focus_section="",
+        )
+        assert "FINAL round" in text
+        assert "[AGREE]" in text
+        assert "FACTUAL ERRORS" in text
+        assert "CONTRADICTIONS" in text
+        assert "UNIMPLEMENTABLE" in text
+        assert "Non-blocking notes" in text
+        assert "# S" in text

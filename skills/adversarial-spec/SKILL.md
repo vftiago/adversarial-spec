@@ -166,11 +166,12 @@ Ask the user:
 2. **Starting point**:
    - Path to existing file (e.g., `./docs/spec.md`, `~/projects/auth-spec.md`)
    - Or describe what to build (user provides concept, you draft the document)
-3. **Maximum rounds per cycle** (default: 5):
+3. **Round cap per cycle** (default: 5):
    > "How many debate rounds should a cycle run at most before I stop and check in with you? (default: 5)"
-   - Each round costs one call per opponent model plus your own synthesis, so this is also the user's cost/quota budget
-   - If the user already stated a limit in their request, use that without asking
-   - In a non-interactive run where you cannot ask, use the default unless the prompt specifies one
+   - Each round costs one call per opponent model plus your own synthesis, so this is the user's cost/quota budget — a debate that overruns it can exhaust a subscription's usage window mid-run
+   - If the user stated a number in their request, use it without asking. A general instruction such as "debate until convergence" or "keep going until they agree" is NOT a number — it does not raise or remove the cap; use the default
+   - In a non-interactive run where you cannot ask, use the default unless the prompt specifies a number
+   - The cap is enforced by `debate.py` itself (see Convergence Rules): pass it as `--max-rounds N` on every critique call
 4. **Interview mode** (optional):
    > "Would you like to start with an in-depth interview session before the adversarial debate? This helps ensure all requirements, constraints, and edge cases are captured upfront."
 
@@ -316,10 +317,10 @@ More models = more perspectives = stricter convergence.
 
 ### Step 3: Send to Opponent Models for Critique
 
-Run the debate script with selected models:
+Run the debate script with selected models. **Always pass `--session` and `--max-rounds`** — the session is how the script counts rounds and enforces the cap; without it, nothing stops a runaway debate:
 
 ```bash
-python3 "$DEBATE_PY" critique --models MODEL_LIST --doc-type TYPE <<'SPEC_EOF'
+python3 "$DEBATE_PY" critique --models MODEL_LIST --doc-type TYPE --session SESSION_ID --max-rounds N <<'SPEC_EOF'
 <paste your document here>
 SPEC_EOF
 ```
@@ -327,6 +328,10 @@ SPEC_EOF
 Replace:
 - `MODEL_LIST`: comma-separated models from user selection
 - `TYPE`: either `prd` or `tech`
+- `SESSION_ID`: a short slug for this debate cycle (e.g. `auth-spec-c1`); reuse the same ID on every round of the cycle — the round number advances automatically, so never pass `--round` yourself
+- `N`: the round cap from Step 0
+
+Each result header shows `Round r/N`. On the last allowed round the script automatically switches opponents to final-round mode (agree unless something is factually wrong, contradictory, or unimplementable — see Convergence Rules). If you call it again past the cap it refuses with exit code 3 and prints the unresolved objections; that is your signal to stop and go to the user.
 
 The script calls all models in parallel and returns each model's critique or `[AGREE]`.
 
@@ -361,10 +366,12 @@ Synthesis:
 If any model says `[AGREE]` within the first 2 rounds, be skeptical. Press the model by running another critique round with explicit instructions:
 
 ```bash
-python3 "$DEBATE_PY" critique --models MODEL_NAME --doc-type TYPE --press <<'SPEC_EOF'
+python3 "$DEBATE_PY" critique --models MODEL_NAME --doc-type TYPE --session SESSION_ID --press <<'SPEC_EOF'
 <spec here>
 SPEC_EOF
 ```
+
+A press round counts toward the round cap like any other round (it costs the same calls).
 
 The `--press` flag instructs the model to:
 - Confirm it read the ENTIRE document
@@ -395,7 +402,7 @@ If the model was being lazy and now has critiques, continue the debate normally.
 4. Address all valid issues in your revision
 5. If you disagree with a critique, explain why in your response
 6. Output the revised document incorporating all accepted feedback
-7. Go back to Step 3 with your new document
+7. Go back to Step 3 with your new document — same `--session`, so the round counter advances. If the script refuses with exit code 3, the cap is reached: do not retry, go to Convergence Rules
 
 **Handling conflicting critiques:**
 - If models suggest contradictory changes, evaluate each on merit
@@ -478,7 +485,7 @@ After the user review period, or if explicitly requested:
 1. Ask if they want to use the same models or different ones:
    > "Use the same models (MODEL_LIST), or specify different models for this cycle?"
 
-2. Run the adversarial debate again from Step 2 with the current document as input.
+2. Run the adversarial debate again from Step 2 with the current document as input, under a **new session ID** (e.g. `auth-spec-c2`) so the round counter and cap start fresh for the new cycle. Ask for the cycle's round cap again or reuse the previous one.
 
 3. Track cycle count separately from round count:
    ```
@@ -520,8 +527,21 @@ This creates a complete PRD + Tech Spec pair from a single session.
 
 ## Convergence Rules
 
-- Respect the maximum rounds per cycle chosen in Step 0 (default: 5). When the limit is reached without convergence, stop and ask the user whether to continue, accept the current document, or adjust the model list
-- If you cannot ask (non-interactive run), stop at the limit, write the current document, and report non-convergence with each participant's outstanding objections — never keep looping
+**The round cap is absolute.** The cap chosen in Step 0 (default: 5) is a hard limit per cycle, and it binds in two places:
+
+- In this document: a general instruction from the user such as "debate until convergence", "until all models agree", or "as many rounds as it takes" does NOT override the cap. Only an explicit number does. Do not reason your way past the cap because the goal was stated as convergence — the cap exists precisely because convergence is not guaranteed and every round spends the user's quota.
+- In the engine: `debate.py` counts rounds on the session and refuses to run past `--max-rounds` (exit code 3, with the unresolved objections printed). This is why every critique call must carry `--session`.
+
+**When the cap is reached without convergence** (the final round's output says `ROUND CAP REACHED`, or a further call exits 3):
+
+1. Stop. Do not run another round on your own initiative.
+2. Write the current document to the output file as it stands.
+3. Present to the user, concisely: the outstanding objections from each opponent (the script prints them), your own remaining concerns, and your assessment of whether they are substantive or residual nitpicking.
+4. Offer exactly these choices: **accept** the document as-is, **revise** it yourself from the objections without another debate round, or **continue** with N more rounds.
+5. Only an explicit "continue" (or an explicit new number) after seeing that list grants more rounds. Then rerun with `--max-rounds` raised to the new total (e.g. from 5 to 8) — the same session keeps counting.
+6. Non-interactive run (you cannot ask): do steps 1–3 as a written report and end. Never keep looping.
+
+**The last allowed round applies convergence pressure.** The script automatically switches opponents to final-round mode on round N of N: they must work through an explicit checklist — contradictions, factual errors, unimplementable requirements — and output `[AGREE]` unless one of those is found, filing everything else under "Non-blocking notes". This makes debates end well, not merely end: a small opponent that would otherwise nitpick forever is forced to distinguish blocking from cosmetic. Treat the non-blocking notes as input for your own final quality check, not as grounds for another round. You can also invoke this mode by hand with `--converge` when you judge the remaining disagreement to be cosmetic before the cap.
 - ALL opponent models AND the host must agree for convergence
 - More models = stricter convergence (each adds a perspective)
 - Do not agree prematurely - only accept when document is genuinely complete
@@ -581,7 +601,7 @@ Use cases:
 
 ### Session Persistence and Resume
 
-Long debates can crash or need to pause. Sessions save state automatically:
+Sessions do three jobs: they checkpoint state so a crashed debate can resume, they count rounds so the round cap can be enforced, and they record each round's objections so the cap message can list what is unresolved. Reusing a session ID with a new spec on stdin **continues** that session — the round number advances automatically:
 
 ```bash
 # Start a named session
@@ -589,8 +609,18 @@ python3 debate.py critique --models gpt-4o --session my-feature-spec --doc-type 
 <spec here>
 SPEC_EOF
 
-# Resume where you left off (no stdin needed)
+# Next round: same session, your revised spec on stdin — round advances to 2
+python3 debate.py critique --models gpt-4o --session my-feature-spec --doc-type tech <<'SPEC_EOF'
+<revised spec here>
+SPEC_EOF
+
+# Resume after a crash where you left off (no stdin needed; uses the stored spec)
 python3 debate.py critique --resume my-feature-spec
+
+# Grant more rounds after the cap was reached (raise the total, same session)
+python3 debate.py critique --models gpt-4o --session my-feature-spec --max-rounds 8 <<'SPEC_EOF'
+<spec here>
+SPEC_EOF
 
 # List all sessions
 python3 debate.py sessions
@@ -598,9 +628,11 @@ python3 debate.py sessions
 
 Sessions save:
 - Current spec state
-- Round number
+- Round number and round cap (`--max-rounds`, default 5)
 - All configuration (models, focus, persona, preserve-intent)
-- History of previous rounds
+- History of previous rounds, including a summary of each model's objection
+
+Exit codes: `0` ran (check `all_agreed`), `1` usage/input error, `2` missing credentials or session, `3` round cap reached — no models were called; present the printed objections to the user.
 
 Sessions are stored in `~/.config/adversarial-spec/sessions/`.
 
@@ -749,14 +781,16 @@ python3 debate.py save-profile NAME --models ... [--focus ...] [--persona ...]
 **Critique options:**
 - `--models, -m` - Comma-separated model list (auto-detects from available API keys if not specified)
 - `--doc-type, -d` - Document type: prd or tech (default: tech)
-- `--round, -r` - Current round number (default: 1)
+- `--round, -r` - Override the round number (default: continues from the session, else 1 — normally never needed)
+- `--max-rounds` - Hard round cap for the session (default: 5); pass a higher value to grant more rounds after the cap is reached
+- `--converge` - Final-round mode: agree unless factually wrong, contradictory, or unimplementable (applied automatically on the last allowed round)
 - `--focus, -f` - Focus area for critique
 - `--persona` - Professional persona for critique
 - `--context, -c` - Context file (can be used multiple times)
 - `--profile` - Load settings from saved profile
 - `--preserve-intent` - Require explicit justification for any removal
-- `--session, -s` - Session ID for persistence and checkpointing
-- `--resume` - Resume a previous session by ID
+- `--session, -s` - Session ID for persistence, checkpointing, and round counting; reuse to continue (required for cap enforcement)
+- `--resume` - Resume a previous session by ID using its stored spec
 - `--press, -p` - Anti-laziness check for early agreement
 - `--json, -j` - Output as JSON
 - `--codex-search` - Enable web search for Codex CLI models (allows researching current info)

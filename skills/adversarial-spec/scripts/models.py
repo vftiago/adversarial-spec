@@ -29,6 +29,7 @@ except ImportError:
     sys.exit(1)
 
 from prompts import (
+    CONVERGE_PROMPT_TEMPLATE,
     FOCUS_AREAS,
     PRESERVE_INTENT_PROMPT,
     PRESS_PROMPT_TEMPLATE,
@@ -664,8 +665,14 @@ def call_single_model(
     codex_reasoning: Optional[str] = None,
     codex_search: bool = False,
     timeout: int = 600,
+    converge: bool = False,
 ) -> ModelResponse:
-    """Send spec to a single model and return response with retry on failure."""
+    """Send spec to a single model and return response with retry on failure.
+
+    ``converge`` selects the final-round prompt, which asks the model to
+    agree unless something is factually wrong, contradictory, or
+    unimplementable. ``press`` takes precedence when both are set.
+    """
     system_prompt = get_system_prompt(doc_type, persona)
     doc_type_name = get_doc_type_name(doc_type)
 
@@ -680,7 +687,12 @@ def call_single_model(
 
     context_section = context if context else ""
 
-    template = PRESS_PROMPT_TEMPLATE if press else REVIEW_PROMPT_TEMPLATE
+    if press:
+        template = PRESS_PROMPT_TEMPLATE
+    elif converge:
+        template = CONVERGE_PROMPT_TEMPLATE
+    else:
+        template = REVIEW_PROMPT_TEMPLATE
     user_message = template.format(
         round=round_num,
         doc_type_name=doc_type_name,
@@ -736,6 +748,7 @@ def call_models_parallel(
     codex_reasoning: Optional[str] = None,
     codex_search: bool = False,
     timeout: int = 600,
+    converge: bool = False,
 ) -> list[ModelResponse]:
     """Call multiple models in parallel and collect responses."""
     results = []
@@ -755,6 +768,7 @@ def call_models_parallel(
                 codex_reasoning,
                 codex_search,
                 timeout,
+                converge,
             ): model
             for model in models
         }

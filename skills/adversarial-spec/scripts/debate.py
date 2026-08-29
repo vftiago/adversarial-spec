@@ -66,6 +66,7 @@ from models import (  # noqa: E402
     call_models_parallel,
     extract_tasks,
     generate_diff,
+    get_critique_summary,
     load_context_files,
 )
 from prompts import EXPORT_TASKS_PROMPT, get_doc_type_name  # noqa: E402
@@ -81,6 +82,11 @@ from providers import (  # noqa: E402
     validate_model_credentials,
 )
 from session import SESSIONS_DIR, SessionState, save_checkpoint  # noqa: E402
+
+DEFAULT_MAX_ROUNDS = 5
+# Exit codes: 1 = usage/input error, 2 = credentials or missing session,
+# 3 = round cap reached without convergence (needs an explicit user grant).
+EXIT_ROUND_CAP = 3
 
 
 def add_core_arguments(parser: argparse.ArgumentParser) -> None:
@@ -99,7 +105,21 @@ def add_core_arguments(parser: argparse.ArgumentParser) -> None:
         help="Document type: prd or tech (default: tech)",
     )
     parser.add_argument(
-        "--round", "-r", type=int, default=1, help="Current round number"
+        "--round",
+        "-r",
+        type=int,
+        default=None,
+        help="Current round number (default: continues from the session, else 1)",
+    )
+    parser.add_argument(
+        "--max-rounds",
+        type=int,
+        default=None,
+        help=(
+            "Hard cap on rounds for this session (default: 5). Stored on the "
+            "session; pass a higher value to grant more rounds after the cap "
+            "is reached. The last allowed round applies convergence pressure."
+        ),
     )
 
 
@@ -115,6 +135,15 @@ def add_critique_modifiers(parser: argparse.ArgumentParser) -> None:
         "-p",
         action="store_true",
         help="Press models to confirm they read the full document (anti-laziness check)",
+    )
+    parser.add_argument(
+        "--converge",
+        action="store_true",
+        help=(
+            "Final-round mode: ask models to [AGREE] unless something is factually "
+            "wrong, contradictory, or unimplementable (applied automatically on "
+            "the last allowed round)"
+        ),
     )
     parser.add_argument(
         "--focus",
@@ -144,7 +173,11 @@ def add_session_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--session",
         "-s",
-        help="Session ID for state persistence (enables checkpointing and resume)",
+        help=(
+            "Session ID for state persistence (enables checkpointing, resume, and "
+            "round tracking). Reusing an ID continues that session: the round "
+            "number advances automatically and the round cap is enforced"
+        ),
     )
     parser.add_argument("--resume", help="Resume a previous session by ID")
 
@@ -452,7 +485,18 @@ def handle_export_tasks(
 def load_or_resume_session(
     args: argparse.Namespace, models: list[str]
 ) -> tuple[str, Optional[SessionState], list[str]]:
-    """Load session from resume or stdin, optionally creating new session.
+    """Load session from resume or stdin, creating or continuing a session.
+
+    Three paths:
+    - ``--resume ID``: spec and all configuration come from the stored session.
+    - ``--session ID`` where ID already exists: the spec comes from stdin (the
+      host's revision) but round number, round cap, and history continue from
+      the stored session, so the cap is enforced across calls.
+    - ``--session ID`` new, or no session: fresh state, round 1 unless
+      ``--round`` says otherwise.
+
+    An explicit ``--round`` always wins. An explicit ``--max-rounds`` updates
+    the stored cap (this is how the user grants more rounds).
 
     Args:
         args: Parsed command-line arguments.
@@ -466,29 +510,47 @@ def load_or_resume_session(
     if args.resume:
         try:
             session_state = SessionState.load(args.resume)
-            print(
-                f"Resuming session '{args.resume}' at round {session_state.round}",
-                file=sys.stderr,
-            )
-            spec = session_state.spec
-            args.round = session_state.round
-            args.doc_type = session_state.doc_type
-            args.models = ",".join(session_state.models)
-            if session_state.focus:
-                args.focus = session_state.focus
-            if session_state.persona:
-                args.persona = session_state.persona
-            if session_state.preserve_intent:
-                args.preserve_intent = session_state.preserve_intent
-            models = session_state.models
         except FileNotFoundError as e:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(2)
+        print(
+            f"Resuming session '{args.resume}' at round {session_state.round}",
+            file=sys.stderr,
+        )
+        spec = session_state.spec
+        args.doc_type = session_state.doc_type
+        args.models = ",".join(session_state.models)
+        if session_state.focus:
+            args.focus = session_state.focus
+        if session_state.persona:
+            args.persona = session_state.persona
+        if session_state.preserve_intent:
+            args.preserve_intent = session_state.preserve_intent
+        models = session_state.models
     else:
         spec = sys.stdin.read().strip()
         if not spec:
             print("Error: No spec provided via stdin", file=sys.stderr)
             sys.exit(1)
+        if args.session and SessionState.exists(args.session):
+            session_state = SessionState.load(args.session)
+            print(
+                f"Continuing session '{args.session}' at round {session_state.round}",
+                file=sys.stderr,
+            )
+
+    if session_state:
+        if args.round is None:
+            args.round = session_state.round
+        if args.max_rounds is None:
+            args.max_rounds = session_state.max_rounds
+        else:
+            session_state.max_rounds = args.max_rounds
+    else:
+        if args.round is None:
+            args.round = 1
+        if args.max_rounds is None:
+            args.max_rounds = DEFAULT_MAX_ROUNDS
 
     if args.session and not session_state:
         session_state = SessionState(
@@ -500,12 +562,49 @@ def load_or_resume_session(
             focus=args.focus,
             persona=args.persona,
             preserve_intent=args.preserve_intent,
+            max_rounds=args.max_rounds,
             created_at=datetime.now().isoformat(),
         )
         session_state.save()
         print(f"Session '{args.session}' created", file=sys.stderr)
 
     return spec, session_state, models
+
+
+def enforce_round_cap(
+    args: argparse.Namespace, session_state: Optional[SessionState]
+) -> None:
+    """Refuse to run past the round cap; exit with EXIT_ROUND_CAP.
+
+    The cap is enforced in engine state so a host that keeps looping "until
+    convergence" physically cannot run away with the user's quota. Granting
+    more rounds requires an explicit, higher ``--max-rounds``.
+    """
+    if args.round <= args.max_rounds:
+        return
+
+    print(
+        f"Error: round cap reached — round {args.round} requested, cap is "
+        f"{args.max_rounds}. The debate did not converge.",
+        file=sys.stderr,
+    )
+    unresolved = session_state.unresolved() if session_state else []
+    if unresolved:
+        print("\nUnresolved objections from the last round:", file=sys.stderr)
+        for item in unresolved:
+            summary = " ".join(item["summary"].split()) or "(no summary recorded)"
+            print(f"  - {item['model']}: {summary}", file=sys.stderr)
+    print(
+        "\nSTOP. Do not run another round on your own. Present the unresolved "
+        "objections above (and your own) to the user, along with the current "
+        "document, and let them choose: accept the document as-is, revise it "
+        "themselves, or grant more rounds.\nIf the user explicitly grants more "
+        f"rounds, rerun with --max-rounds N where N > {args.max_rounds}. In a "
+        "non-interactive run, write the current document and report "
+        "non-convergence instead.",
+        file=sys.stderr,
+    )
+    sys.exit(EXIT_ROUND_CAP)
 
 
 def run_critique(
@@ -524,7 +623,15 @@ def run_critique(
         session_state: Optional session state for persistence.
         context: Optional context string.
     """
-    mode = "pressing for confirmation" if args.press else "critiquing"
+    final_round = args.round >= args.max_rounds
+    converge = args.converge or (final_round and not args.press)
+    args.converge = converge
+    if args.press:
+        mode = "pressing for confirmation"
+    elif converge:
+        mode = "final round: convergence pressure"
+    else:
+        mode = "critiquing"
     focus_info = f" (focus: {args.focus})" if args.focus else ""
     persona_info = f" (persona: {args.persona})" if args.persona else ""
     preserve_info = " (preserve-intent)" if args.preserve_intent else ""
@@ -547,6 +654,7 @@ def run_critique(
         args.codex_reasoning,
         args.codex_search,
         args.timeout,
+        converge,
     )
 
     errors = [r for r in results if r.error]
@@ -577,7 +685,16 @@ def run_critique(
                 "round": args.round,
                 "all_agreed": all_agreed,
                 "models": [
-                    {"model": r.model, "agreed": r.agreed, "error": r.error}
+                    {
+                        "model": r.model,
+                        "agreed": r.agreed,
+                        "error": r.error,
+                        "summary": (
+                            ""
+                            if r.agreed or r.error
+                            else get_critique_summary(r.response)
+                        ),
+                    }
                     for r in results
                 ],
             }
@@ -607,6 +724,9 @@ def output_results(
         output: dict[str, Any] = {
             "all_agreed": all_agreed,
             "round": args.round,
+            "max_rounds": args.max_rounds,
+            "final_round": args.round >= args.max_rounds,
+            "cap_reached": not all_agreed and args.round >= args.max_rounds,
             "doc_type": args.doc_type,
             "models": models,
             "focus": args.focus,
@@ -629,13 +749,20 @@ def output_results(
         print(json.dumps(output, indent=2))
     else:
         doc_type_name = get_doc_type_name(args.doc_type)
-        print(f"\n=== Round {args.round} Results ({doc_type_name}) ===\n")
+        final_tag = " — final round" if args.round >= args.max_rounds else ""
+        print(
+            f"\n=== Round {args.round}/{args.max_rounds} Results ({doc_type_name}){final_tag} ===\n"
+        )
 
         for r in results:
             print(f"--- {r.model} ---")
             if r.error:
                 print(f"ERROR: {r.error}")
             elif r.agreed:
+                notes = get_critique_summary(r.response, max_length=2000)
+                notes = notes.replace("[AGREE]", "").strip()
+                if notes:
+                    print(notes)
                 print("[AGREE]")
             else:
                 print(r.response)
@@ -651,6 +778,16 @@ def output_results(
                 print(f"Agreed: {', '.join(agreed_models)}")
             if disagreed_models:
                 print(f"Critiqued: {', '.join(disagreed_models)}")
+            if args.round >= args.max_rounds:
+                print(
+                    f"\n=== ROUND CAP REACHED ({args.round}/{args.max_rounds}) WITHOUT CONVERGENCE ===\n"
+                    "STOP. Do not run another round on your own. Present the "
+                    "outstanding objections above (and your own) to the user "
+                    "with the current document and let them choose: accept, "
+                    "revise, or explicitly grant more rounds (then rerun with "
+                    f"--max-rounds N, N > {args.max_rounds}). Non-interactive: "
+                    "write the current document and report non-convergence."
+                )
 
 
 def validate_models_before_run(models: list[str]) -> None:
@@ -697,6 +834,7 @@ def main() -> None:
         return
 
     spec, session_state, models = load_or_resume_session(args, models)
+    enforce_round_cap(args, session_state)
     run_critique(args, spec, models, session_state, context)
 
 

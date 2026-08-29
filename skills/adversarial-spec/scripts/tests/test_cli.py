@@ -275,7 +275,9 @@ class TestCreateParser:
         args = parser.parse_args(["critique"])
         assert args.models is None  # Now dynamically detected based on API keys
         assert args.doc_type == "tech"
-        assert args.round == 1
+        assert args.round is None  # resolved to session round or 1 at run time
+        assert args.max_rounds is None  # resolved to session cap or 5
+        assert args.converge is False
         assert args.timeout == 600
 
 
@@ -399,7 +401,9 @@ class TestOutputResults:
         from models import ModelResponse
 
         parser = debate.create_parser()
-        args = parser.parse_args(["critique", "--json"])
+        args = parser.parse_args(
+            ["critique", "--json", "--round", "1", "--max-rounds", "5"]
+        )
 
         results = [
             ModelResponse(
@@ -422,7 +426,7 @@ class TestOutputResults:
         from models import ModelResponse
 
         parser = debate.create_parser()
-        args = parser.parse_args(["critique"])
+        args = parser.parse_args(["critique", "--round", "1", "--max-rounds", "5"])
 
         results = [
             ModelResponse(
@@ -436,7 +440,7 @@ class TestOutputResults:
         with patch("sys.stdout", new_callable=StringIO) as mock_stdout:
             debate.output_results(args, results, ["gpt-4o"], False, None)
             output = mock_stdout.getvalue()
-            assert "Round 1 Results" in output
+            assert "Round 1/5 Results" in output
             assert "gpt-4o" in output
             assert "Critique text" in output
 
@@ -640,3 +644,213 @@ class TestExportTasksDispatch:
 
         mock_call.assert_called_once()
         assert mock_call.call_args[1]["model"] == "gpt-4o"
+
+
+# ---------------------------------------------------------------------------
+# B13: hard round cap, session round tracking, convergence pressure
+# ---------------------------------------------------------------------------
+
+
+def _critique_result(model="gpt-4o", agreed=False, response=None):
+    from models import ModelResponse
+
+    if response is None:
+        response = (
+            "[AGREE]\n[SPEC]\n# S\n[/SPEC]"
+            if agreed
+            else "Missing error handling.\n[SPEC]\n# S\n[/SPEC]"
+        )
+    return ModelResponse(model=model, response=response, agreed=agreed, spec="# S")
+
+
+def _run_critique(argv, stdin="# Spec", results=None):
+    """Run debate.main() with mocked model calls; return (exit_code, stdout, stderr, call_kwargs)."""
+    import debate
+
+    results = results or [_critique_result()]
+    code = 0
+    with (
+        patch("debate.validate_models_before_run"),
+        patch("debate.call_models_parallel", return_value=results) as mock_call,
+        patch("sys.stdin", StringIO(stdin)),
+        patch("sys.argv", ["debate.py", "critique", "--models", "gpt-4o", *argv]),
+        patch("sys.stdout", new_callable=StringIO) as out,
+        patch("sys.stderr", new_callable=StringIO) as err,
+    ):
+        try:
+            debate.main()
+        except SystemExit as e:
+            code = e.code
+    call_args = mock_call.call_args
+    return code, out.getvalue(), err.getvalue(), call_args
+
+
+class TestRoundCap:
+    def test_session_round_advances_across_calls(self, tmp_path):
+        with (
+            patch("session.SESSIONS_DIR", tmp_path / "s"),
+            patch("session.CHECKPOINTS_DIR", tmp_path / "c"),
+        ):
+            for expected in (1, 2, 3):
+                code, out, err, _ = _run_critique(["--session", "d", "--json"])
+                assert code == 0, err
+                assert json.loads(out)["round"] == expected
+            assert "Continuing session 'd' at round 3" in err
+
+    def test_spec_comes_from_stdin_when_continuing(self, tmp_path):
+        from session import SessionState
+
+        with (
+            patch("session.SESSIONS_DIR", tmp_path / "s"),
+            patch("session.CHECKPOINTS_DIR", tmp_path / "c"),
+        ):
+            _run_critique(["--session", "d"], stdin="# v1")
+            _run_critique(["--session", "d"], stdin="# v2 revised by host")
+            # Checkpoint for round 2 holds the host's revision, not the stored spec
+            assert (
+                tmp_path / "c" / "d-round-2.md"
+            ).read_text() == "# v2 revised by host"
+            assert SessionState.load("d").round == 3
+
+    def test_explicit_round_overrides_session(self, tmp_path):
+        with (
+            patch("session.SESSIONS_DIR", tmp_path / "s"),
+            patch("session.CHECKPOINTS_DIR", tmp_path / "c"),
+        ):
+            _run_critique(["--session", "d"])
+            code, out, _, _ = _run_critique(
+                ["--session", "d", "--round", "1", "--json"]
+            )
+            assert code == 0
+            assert json.loads(out)["round"] == 1
+
+    def test_refuses_past_cap_with_exit_3(self, tmp_path):
+        import debate
+
+        with (
+            patch("session.SESSIONS_DIR", tmp_path / "s"),
+            patch("session.CHECKPOINTS_DIR", tmp_path / "c"),
+        ):
+            for _ in range(2):
+                code, *_rest = _run_critique(["--session", "d", "--max-rounds", "2"])
+                assert code == 0
+            code, out, err, call = _run_critique(["--session", "d"])
+            assert code == debate.EXIT_ROUND_CAP == 3
+            assert call is None, "no model call may happen past the cap"
+            assert "round cap reached" in err
+            assert "Unresolved objections" in err
+            assert "gpt-4o: Missing error handling." in err
+            assert "--max-rounds N where N > 2" in err
+
+    def test_higher_max_rounds_grants_more_rounds(self, tmp_path):
+        from session import SessionState
+
+        with (
+            patch("session.SESSIONS_DIR", tmp_path / "s"),
+            patch("session.CHECKPOINTS_DIR", tmp_path / "c"),
+        ):
+            _run_critique(["--session", "d", "--max-rounds", "1"])
+            code, *_ = _run_critique(["--session", "d"])
+            assert code == 3
+            code, out, _, _ = _run_critique(
+                ["--session", "d", "--max-rounds", "3", "--json"]
+            )
+            assert code == 0
+            assert json.loads(out)["round"] == 2
+            assert SessionState.load("d").max_rounds == 3
+
+    def test_cap_applies_without_session_via_explicit_round(self):
+        code, _, err, call = _run_critique(["--round", "6"])
+        assert code == 3
+        assert call is None
+
+    def test_default_cap_is_five(self, tmp_path):
+        with (
+            patch("session.SESSIONS_DIR", tmp_path / "s"),
+            patch("session.CHECKPOINTS_DIR", tmp_path / "c"),
+        ):
+            code, out, _, _ = _run_critique(["--session", "d", "--json"])
+            assert json.loads(out)["max_rounds"] == 5
+
+    def test_old_session_files_without_max_rounds_load(self, tmp_path):
+        from session import SessionState
+
+        with patch("session.SESSIONS_DIR", tmp_path / "s"):
+            (tmp_path / "s").mkdir()
+            (tmp_path / "s" / "old.json").write_text(
+                json.dumps(
+                    {
+                        "session_id": "old",
+                        "spec": "# S",
+                        "round": 2,
+                        "doc_type": "tech",
+                        "models": ["gpt-4o"],
+                    }
+                )
+            )
+            assert SessionState.load("old").max_rounds == 5
+
+
+class TestConvergencePressure:
+    def test_final_round_uses_converge_mode(self, tmp_path):
+        with (
+            patch("session.SESSIONS_DIR", tmp_path / "s"),
+            patch("session.CHECKPOINTS_DIR", tmp_path / "c"),
+        ):
+            _, _, err1, call1 = _run_critique(["--session", "d", "--max-rounds", "2"])
+            assert call1.args[-1] is False  # round 1 of 2: normal critique
+            assert "critiquing" in err1
+            _, out, err2, call2 = _run_critique(["--session", "d", "--json"])
+            assert call2.args[-1] is True  # round 2 of 2: convergence pressure
+            assert "final round: convergence pressure" in err2
+            data = json.loads(out)
+            assert data["final_round"] is True
+            assert data["cap_reached"] is True
+
+    def test_converge_flag_forces_mode(self):
+        _, _, err, call = _run_critique(["--converge"])
+        assert call.args[-1] is True
+
+    def test_press_wins_over_converge(self):
+        _, _, err, call = _run_critique(["--round", "5", "--press"])
+        assert call.args[-1] is False
+        assert "pressing" in err
+
+    def test_text_output_flags_cap_reached(self):
+        code, out, _, _ = _run_critique(["--round", "5"])
+        assert code == 0
+        assert "Round 5/5 Results" in out
+        assert "final round" in out
+        assert "ROUND CAP REACHED (5/5) WITHOUT CONVERGENCE" in out
+
+    def test_text_output_no_cap_banner_when_agreed(self):
+        _, out, _, _ = _run_critique(
+            ["--round", "5"], results=[_critique_result(agreed=True)]
+        )
+        assert "ALL MODELS AGREE" in out
+        assert "ROUND CAP REACHED" not in out
+
+
+class TestSessionUnresolved:
+    def test_unresolved_lists_disagreeing_models_with_summaries(self):
+        from session import SessionState
+
+        s = SessionState(session_id="x", spec="", round=3, doc_type="tech", models=[])
+        assert s.unresolved() == []
+        s.history.append(
+            {
+                "round": 2,
+                "all_agreed": False,
+                "models": [
+                    {"model": "a", "agreed": True, "error": None, "summary": ""},
+                    {
+                        "model": "b",
+                        "agreed": False,
+                        "error": None,
+                        "summary": "Gap in auth.",
+                    },
+                    {"model": "c", "agreed": False, "error": "timeout", "summary": ""},
+                ],
+            }
+        )
+        assert s.unresolved() == [{"model": "b", "summary": "Gap in auth."}]
