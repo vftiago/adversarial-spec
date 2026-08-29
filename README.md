@@ -179,7 +179,7 @@ Note: if Claude Code is your host (see [Hosts](#hosts)), don't use `claude-cli/`
 
 ## API Opponents
 
-Any provider with a configured API key works — set whichever key(s) you prefer; none is ranked above another. Model IDs are passed through verbatim, so any model the provider offers works. The table shows the prefix syntax, not a list of supported models.
+Any provider with a configured API key works — set whichever key(s) you prefer; none is ranked above another. Keys are read from the process environment: `export` them in your shell profile, or scope them per project with a tool like [direnv](https://direnv.net/). A `.env` file in the project is **not** read. Model IDs are passed through verbatim, so any model the provider offers works. The table shows the prefix syntax, not a list of supported models.
 
 The table is also not a support boundary: it lists the providers that get pre-flight key validation, `providers`-listing status, and auto-detection. Any other [litellm-supported provider](https://docs.litellm.ai/docs/providers) works too — set the env var litellm expects for it and use litellm's model prefix (e.g. `PERPLEXITY_API_KEY` + `perplexity/<model>`); a missing key then surfaces as a call-time error instead of a pre-flight check.
 
